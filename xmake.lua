@@ -3,7 +3,16 @@ set_project("meme_string")
 
 set_xmakever("2.6.0")
 
-set_version("0.0.5", {build = "%Y%m%d%H%M"})
+-- Derive the version from include/meme/version.h (the value mmver_str()
+-- reports at runtime) instead of maintaining a second copy in this file.
+local _ver_hdr   = io.readfile("include/meme/version.h") or ""
+local _ver_major = _ver_hdr:match("#define%s+MMVER_MAJOR%s+(%d+)")
+local _ver_minor = _ver_hdr:match("#define%s+MMVER_MINOR%s+(%d+)")
+local _ver_patch = _ver_hdr:match("#define%s+MMVER_PATCH%s+(%d+)")
+assert(_ver_major and _ver_minor and _ver_patch,
+       "cannot parse MMVER_MAJOR/MINOR/PATCH from include/meme/version.h")
+
+set_version(_ver_major .. "." .. _ver_minor .. "." .. _ver_patch, {build = "%Y%m%d%H%M"})
 
 add_rules("mode.debug", "mode.release")
 

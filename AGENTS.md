@@ -5,7 +5,7 @@ Context and conventions for AI coding assistants working on this codebase.
 
 ## Project Overview
 
-**MemeString** (v0.0.5) is a cross-platform C string library designed to safely cross dynamic library boundaries. It provides a C11 shared library (`libmeme_string`) and a C++ header wrapper layer (`memepp/`).
+**MemeString** (version: see `include/meme/version.h`) is a cross-platform C string library designed to safely cross dynamic library boundaries. It provides a C11 shared library (`libmeme_string`) and a C++ header wrapper layer (`memepp/`).
 
 - Language: C11 (core library) + C++14/17 (wrapper layer)
 - Build systems: CMake + xmake

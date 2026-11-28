@@ -11,7 +11,33 @@ if (NOT CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
   set (MEMESTRING_PROJECT_NAME ${MMSTR_PROJECT_NAME} PARENT_SCOPE)
 endif()
 
-project(${MMSTR_PROJECT_NAME} VERSION 0.0.5 LANGUAGES C)
+# --- Version: single source of truth ---------------------------------------
+# include/meme/version.h is what mmver_str() reports at runtime, so the build
+# system derives its version from that header instead of keeping a second copy.
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/meme/version.h" MMSTR__VERSION_LINES
+     REGEX "#define[ \t]+MMVER_(MAJOR|MINOR|PATCH)[ \t]+[0-9]+")
+foreach(_mmstr_line IN LISTS MMSTR__VERSION_LINES)
+  if    (_mmstr_line MATCHES "#define[ \t]+MMVER_MAJOR[ \t]+([0-9]+)")
+    set(MMSTR__VERSION_MAJOR ${CMAKE_MATCH_1})
+  elseif(_mmstr_line MATCHES "#define[ \t]+MMVER_MINOR[ \t]+([0-9]+)")
+    set(MMSTR__VERSION_MINOR ${CMAKE_MATCH_1})
+  elseif(_mmstr_line MATCHES "#define[ \t]+MMVER_PATCH[ \t]+([0-9]+)")
+    set(MMSTR__VERSION_PATCH ${CMAKE_MATCH_1})
+  endif()
+endforeach()
+if (NOT MMSTR__VERSION_MAJOR MATCHES "^[0-9]+$"
+    OR NOT MMSTR__VERSION_MINOR MATCHES "^[0-9]+$"
+    OR NOT MMSTR__VERSION_PATCH MATCHES "^[0-9]+$")
+  message(FATAL_ERROR
+    "Could not parse MMVER_MAJOR/MMVER_MINOR/MMVER_PATCH from include/meme/version.h")
+endif()
+
+project(${MMSTR_PROJECT_NAME} VERSION ${MMSTR__VERSION_MAJOR}.${MMSTR__VERSION_MINOR}.${MMSTR__VERSION_PATCH} LANGUAGES C)
+
+# A version bump in the header only reaches the artifact names if CMake is told
+# to watch that file; otherwise it takes a manual reconfigure to notice.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+             "${CMAKE_CURRENT_SOURCE_DIR}/include/meme/version.h")
 
 option(MEMESTRING_SONAME_SUFFIX_ENABLE "Enable soname suffix of meme library" ON)
 option(MEMESTRING_BENCHMARK_ENABLE "Enable benchmark of meme library" OFF)
