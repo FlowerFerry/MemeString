@@ -2498,12 +2498,15 @@ MG_CAPI_INLINE int
 mmstrstk_init_or_reset(mmstrstk_t* _out, mmint_t _obj_size)
 {
 	assert(_out != NULL   && "mmstrstk_init_or_reset");
-	assert(_obj_size != 0 && "mmstrstk_init_or_reset");
 
+	/* A non-positive size means "reset to empty"; a positive one initializes
+	 * the object.  There is deliberately no size assertion here: rejecting 0
+	 * would contradict the else arm below, and debug builds would abort on
+	 * input that release builds handle. */
 	if (_obj_size > 0)
 		return mmstrstk_init_v0 (_out, (size_t)_obj_size);
 	else
-		return mmstrstk_reset_v0(_out, 0);
+		return mmstrstk_reset_v0(_out, MMSTR__OBJ_SIZE);
 }
 
 MG_CAPI_INLINE int
