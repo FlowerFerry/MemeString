@@ -2506,7 +2506,7 @@ mmstrstk_init_or_reset(mmstrstk_t* _out, mmint_t _obj_size)
 	if (_obj_size > 0)
 		return mmstrstk_init_v0 (_out, (size_t)_obj_size);
 	else
-		return mmstrstk_reset_v0(_out, MMSTR__OBJ_SIZE);
+		return mmstrstk_reset_v0(_out, 0);
 }
 
 MG_CAPI_INLINE int
