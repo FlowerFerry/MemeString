@@ -203,7 +203,7 @@ MEME_API int MEME_STDCALL MemeSearcherStack_swap(
  * Search with offset.
  *
  * _haystack_len < 0 means "null-terminated": the length is recovered with
- * strlen(), matching the convention used by the MemeImpl_Search* family.
+ * strlen().
  *
  * @return Index of the first match, or -1 if not found.
  */

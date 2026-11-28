@@ -7,7 +7,7 @@
  *
  * MemeString is a byte-oriented UTF-8 library: every string operation treats
  * data as a UTF-8 byte sequence, and case-insensitive matching folds ASCII
- * letters with `c | 0x20` (see __MemeImpl_casefoldTable() and __mmsrch_fold()).
+ * letters by setting bit 0x20 (`c | 0x20`).
  * Both assumptions hold for ASCII-compatible character sets, where the bytes
  * 'A'..'Z' are 0x41..0x5A and 'a'..'z' are 0x61..0x7A.
  *

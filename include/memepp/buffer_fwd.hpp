@@ -29,9 +29,8 @@ inline namespace MMPP_NAMESPACE {
 		view_unsafe = MemeBuffer_UnsafeStorageType_view,
 		// Storage reachable from the public constructors vs. from a C handle.
 		//
-		// The byte constructors that take a `buffer_storage_t _suggest` forward
-		// straight to MemeBufferStack_initByU8bytesAndType(), so the hint is
-		// honoured by MemeStringImpl_initSuggestType():
+		// The byte constructors that take a `buffer_storage_t _suggest` resolve
+		// the hint as follows:
 		//
 		//  * small  — honoured while the payload fits the inline buffer; a
 		//             larger payload is promoted to medium.

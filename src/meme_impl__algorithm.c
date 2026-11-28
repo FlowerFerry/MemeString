@@ -1,5 +1,6 @@
 ﻿
 #include "meme/impl/algorithm.h"
+#include <meme/impl/casefold.h>
 #include <meme/impl/string.h>
 #include <meme/simd/simd.h>
 #include <mego/predef/charset.h>
@@ -361,36 +362,9 @@ mmint_t MemeImpl_ReverseSearchByBoyerMoore(
 
 /* ── case-insensitive Boyer-Moore helpers ─────────────────────────────── */
 
-/*
- * ASCII-only case-folding table, kept as a function-local static so the
- * initialised array lives in the read-only data section but is only visible
- * through the accessor below.  __MemeImpl_foldCase() is the only reader, so the table never
- * needs to be named anywhere else in this file.
- */
-static const uint8_t* __MemeImpl_casefoldTable(void)
-{
-    static const uint8_t table[256] = {
-        0x00,0x01,0x02,0x03,0x04,0x05,0x06,0x07,0x08,0x09,0x0A,0x0B,0x0C,0x0D,0x0E,0x0F,
-        0x10,0x11,0x12,0x13,0x14,0x15,0x16,0x17,0x18,0x19,0x1A,0x1B,0x1C,0x1D,0x1E,0x1F,
-        0x20,0x21,0x22,0x23,0x24,0x25,0x26,0x27,0x28,0x29,0x2A,0x2B,0x2C,0x2D,0x2E,0x2F,
-        0x30,0x31,0x32,0x33,0x34,0x35,0x36,0x37,0x38,0x39,0x3A,0x3B,0x3C,0x3D,0x3E,0x3F,
-        0x40,0x61,0x62,0x63,0x64,0x65,0x66,0x67,0x68,0x69,0x6A,0x6B,0x6C,0x6D,0x6E,0x6F,
-        0x70,0x71,0x72,0x73,0x74,0x75,0x76,0x77,0x78,0x79,0x7A,0x5B,0x5C,0x5D,0x5E,0x5F,
-        0x60,0x61,0x62,0x63,0x64,0x65,0x66,0x67,0x68,0x69,0x6A,0x6B,0x6C,0x6D,0x6E,0x6F,
-        0x70,0x71,0x72,0x73,0x74,0x75,0x76,0x77,0x78,0x79,0x7A,0x7B,0x7C,0x7D,0x7E,0x7F,
-        0x80,0x81,0x82,0x83,0x84,0x85,0x86,0x87,0x88,0x89,0x8A,0x8B,0x8C,0x8D,0x8E,0x8F,
-        0x90,0x91,0x92,0x93,0x94,0x95,0x96,0x97,0x98,0x99,0x9A,0x9B,0x9C,0x9D,0x9E,0x9F,
-        0xA0,0xA1,0xA2,0xA3,0xA4,0xA5,0xA6,0xA7,0xA8,0xA9,0xAA,0xAB,0xAC,0xAD,0xAE,0xAF,
-        0xB0,0xB1,0xB2,0xB3,0xB4,0xB5,0xB6,0xB7,0xB8,0xB9,0xBA,0xBB,0xBC,0xBD,0xBE,0xBF,
-        0xC0,0xC1,0xC2,0xC3,0xC4,0xC5,0xC6,0xC7,0xC8,0xC9,0xCA,0xCB,0xCC,0xCD,0xCE,0xCF,
-        0xD0,0xD1,0xD2,0xD3,0xD4,0xD5,0xD6,0xD7,0xD8,0xD9,0xDA,0xDB,0xDC,0xDD,0xDE,0xDF,
-        0xE0,0xE1,0xE2,0xE3,0xE4,0xE5,0xE6,0xE7,0xE8,0xE9,0xEA,0xEB,0xEC,0xED,0xEE,0xEF,
-        0xF0,0xF1,0xF2,0xF3,0xF4,0xF5,0xF6,0xF7,0xF8,0xF9,0xFA,0xFB,0xFC,0xFD,0xFE,0xFF
-    };
-    return table;
-}
-
-#define __MemeImpl_foldCase(c) __MemeImpl_casefoldTable()[(uint8_t)(c)]
+/* Case folding lives in <meme/impl/casefold.h> (MemeImpl_foldAscii) so this
+ * file and meme_searcher.c share one definition instead of two copies that
+ * have to be kept in sync by hand. */
 
 /* ── case-insensitive  forward  Boyer-Moore helpers ──────────────────── */
 
@@ -402,7 +376,7 @@ static MemeInteger_t __MemeBoyerMooreCI_isPrefix(
 
     for (index = 0; index < suffixlen; ++index)
     {
-        if (__MemeImpl_foldCase(_word[index]) != __MemeImpl_foldCase(_word[_pos + index]))
+        if (MemeImpl_foldAscii(_word[index]) != MemeImpl_foldAscii(_word[_pos + index]))
             return 0;
     }
     return 1;
@@ -413,7 +387,7 @@ static MemeInteger_t __MemeBoyerMooreCI_suffixLength(
 {
     MemeInteger_t index;
     for (index = 0;
-        (__MemeImpl_foldCase(_word[_pos - index]) == __MemeImpl_foldCase(_word[_word_len - 1 - index]))
+        (MemeImpl_foldAscii(_word[_pos - index]) == MemeImpl_foldAscii(_word[_word_len - 1 - index]))
         && (index < _pos); ++index);
     return index;
 }
@@ -425,7 +399,7 @@ static void __MemeBoyerMooreCI_makeBadDelta(
     mmsimd_iptr_fill(_delta1, _delta1_len, _pat_len);
 
     for (MemeInteger_t index = 0; index < _pat_len - 1; ++index)
-        _delta1[__MemeImpl_foldCase(_pat[index])] = _pat_len - 1 - index;
+        _delta1[MemeImpl_foldAscii(_pat[index])] = _pat_len - 1 - index;
 }
 
 void MemeBoyerMooreCI_makeGoodDelta(
@@ -444,7 +418,7 @@ void MemeBoyerMooreCI_makeGoodDelta(
     for (p = 0; p < _pat_len - 1; ++p)
     {
         MemeInteger_t slen = __MemeBoyerMooreCI_suffixLength(_pat, _pat_len, p);
-        if (__MemeImpl_foldCase(_pat[p - slen]) != __MemeImpl_foldCase(_pat[_pat_len - 1 - slen]))
+        if (MemeImpl_foldAscii(_pat[p - slen]) != MemeImpl_foldAscii(_pat[_pat_len - 1 - slen]))
             _delta2[_pat_len - 1 - slen] = _pat_len - 1 - p + slen;
     }
 }
@@ -486,9 +460,9 @@ mmint_t MemeImpl_SearchByBoyerMoore_CaseInsensitive(
         if (needle_folded != folded_local)       free(needle_folded);    \
     } while (0)
 
-    /* Pre-fold the needle so the hot loop never calls __MemeImpl_foldCase per needle byte. */
+    /* Pre-fold the needle so the hot loop never calls MemeImpl_foldAscii per needle byte. */
     for (MemeInteger_t i = 0; i < _needle_len; ++i)
-        needle_folded[i] = __MemeImpl_foldCase(_needle[i]);
+        needle_folded[i] = MemeImpl_foldAscii(_needle[i]);
 
     /* Use the already-folded needle for table construction.  The ASCII
      * case-folding is idempotent (fold(fold(c)) == fold(c)), so the
@@ -514,7 +488,7 @@ mmint_t MemeImpl_SearchByBoyerMoore_CaseInsensitive(
             MemeInteger_t needle_index = _needle_len;
             MemeInteger_t move_count;
             while (needle_index >= 0
-                && __MemeImpl_foldCase(*index) == needle_folded[needle_index])
+                && MemeImpl_foldAscii(*index) == needle_folded[needle_index])
             {
                 /* Match at the very start: return 0 before stepping index
                  * below _haystack (that pointer is not valid to form). */
@@ -531,7 +505,7 @@ mmint_t MemeImpl_SearchByBoyerMoore_CaseInsensitive(
             }
 
             move_count = MemeMath_Max(
-                b_delta[__MemeImpl_foldCase(*index)], g_delta[needle_index]);
+                b_delta[MemeImpl_foldAscii(*index)], g_delta[needle_index]);
             while (move_count --> 0)
             {
                 if (*(++index) == '\0')
@@ -549,7 +523,7 @@ mmint_t MemeImpl_SearchByBoyerMoore_CaseInsensitive(
         while (index < _haystack_len) {
             MemeInteger_t needle_index = _needle_len;
             while (needle_index >= 0
-                && __MemeImpl_foldCase(_haystack[index]) == needle_folded[needle_index])
+                && MemeImpl_foldAscii(_haystack[index]) == needle_folded[needle_index])
             {
                 --index;
                 --needle_index;
@@ -561,7 +535,7 @@ mmint_t MemeImpl_SearchByBoyerMoore_CaseInsensitive(
 
             {
                 const MemeInteger_t move = MemeMath_Max(
-                    b_delta[__MemeImpl_foldCase(_haystack[index])],
+                    b_delta[MemeImpl_foldAscii(_haystack[index])],
                     g_delta[needle_index]);
                 /* Safe bound check using subtraction so a shift near the
                  * signed limit cannot overflow. */
@@ -630,7 +604,7 @@ mmint_t MemeImpl_ReverseSearchByBoyerMoore_CaseInsensitive(
      * formed, and the CI-specific reverse table builders are no longer
      * needed. */
     for (MemeInteger_t i = 0; i < m; ++i)
-        rev_folded[i] = __MemeImpl_foldCase(_needle[m - 1 - i]);
+        rev_folded[i] = MemeImpl_foldAscii(_needle[m - 1 - i]);
 
     MemeBoyerMoore_makeBadDelta (b_delta, 256, rev_folded, m);
     MemeBoyerMoore_makeGoodDelta(g_delta, rev_folded, m);
@@ -640,7 +614,7 @@ mmint_t MemeImpl_ReverseSearchByBoyerMoore_CaseInsensitive(
     {
         MemeInteger_t needle_index = m - 1;
         while (needle_index >= 0
-            && __MemeImpl_foldCase(_haystack[_haystack_len - 1 - index])
+            && MemeImpl_foldAscii(_haystack[_haystack_len - 1 - index])
                 == rev_folded[needle_index])
         {
             if (needle_index == 0)
@@ -655,7 +629,7 @@ mmint_t MemeImpl_ReverseSearchByBoyerMoore_CaseInsensitive(
 
         {
             const MemeInteger_t move = MemeMath_Max(
-                b_delta[__MemeImpl_foldCase(_haystack[_haystack_len - 1 - index])],
+                b_delta[MemeImpl_foldAscii(_haystack[_haystack_len - 1 - index])],
                 g_delta[needle_index]);
             if (move >= _haystack_len - index)
                 break;
@@ -717,11 +691,6 @@ static int __MemeImpl_shouldUseShortPath(mmint_t _haystack_len, mmint_t _needle_
     return (_haystack_len - _needle_len) < (mmint_t)MEME_IMPL_FEW_CANDIDATES;
 }
 
-/* Folds one byte for case-insensitive comparison, using the same ASCII-only
- * table as the Boyer-Moore path (_bm_casefold_table, defined above) so both
- * paths agree on every input, including 0x80..0xFF which fold to themselves. */
-/* fold_case is defined above */
-
 /* memcmp equivalent that optionally folds both operands.  Kept as a tiny
  * loop rather than two call sites so the case-sensitive case still compiles
  * down to a real memcmp on MSVC. */
@@ -733,7 +702,7 @@ static int __MemeImpl_windowEquals(
         return memcmp(_hay, _needle, (size_t)_len) == 0;
 
     for (mmint_t i = 0; i < _len; ++i)
-        if (__MemeImpl_foldCase(_hay[i]) != __MemeImpl_foldCase(_needle[i]))
+        if (MemeImpl_foldAscii(_hay[i]) != MemeImpl_foldAscii(_needle[i]))
             return 0;
     return 1;
 }
@@ -746,8 +715,8 @@ mmint_t MemeImpl_shortForwardSearch(
     /* Highest index at which the needle can still fit (inclusive). */
     const mmint_t last_start = _haystack_len - _needle_len;
     const int     fold    = ((_cs & MemeFlag_CaseSensitive) == 0);
-    const uint8_t first   = fold ? __MemeImpl_foldCase(_needle[0]) : _needle[0];
-    const uint8_t last    = fold ? __MemeImpl_foldCase(_needle[_needle_len - 1])
+    const uint8_t first   = fold ? MemeImpl_foldAscii(_needle[0]) : _needle[0];
+    const uint8_t last    = fold ? MemeImpl_foldAscii(_needle[_needle_len - 1])
                                 : _needle[_needle_len - 1];
     const mmint_t mid_len = _needle_len - 2;
     mmint_t       pos = 0;
@@ -830,7 +799,7 @@ mmint_t MemeImpl_shortForwardSearch(
          * 2-byte needle (mid_len == 0: nothing between first and last). */
         {
             const uint8_t hay_last = _haystack[hit + _needle_len - 1];
-            if ((fold ? __MemeImpl_foldCase(hay_last) : hay_last) == last
+            if ((fold ? MemeImpl_foldAscii(hay_last) : hay_last) == last
                 && (mid_len < 1
                     || __MemeImpl_windowEquals(_haystack + hit + 1,
                                                _needle + 1, mid_len, fold)))
@@ -851,8 +820,8 @@ static mmint_t __MemeImpl_shortReverseSearch(
     mmflag_case_sensit_t _cs)
 {
     const int     fold    = ((_cs & MemeFlag_CaseSensitive) == 0);
-    const uint8_t first   = fold ? __MemeImpl_foldCase(_needle[0]) : _needle[0];
-    const uint8_t last    = fold ? __MemeImpl_foldCase(_needle[_needle_len - 1])
+    const uint8_t first   = fold ? MemeImpl_foldAscii(_needle[0]) : _needle[0];
+    const uint8_t last    = fold ? MemeImpl_foldAscii(_needle[_needle_len - 1])
                                 : _needle[_needle_len - 1];
     const mmint_t mid_len = _needle_len - 2;
     mmint_t       last_start = _haystack_len - _needle_len;
@@ -889,7 +858,7 @@ static mmint_t __MemeImpl_shortReverseSearch(
         const uint8_t hay_last = _haystack[rel + _needle_len - 1];
         /* mid_len < 1: see MemeImpl_shortForwardSearch -- a 1-byte needle
          * has nothing between first and last either. */
-        if ((fold ? __MemeImpl_foldCase(hay_last) : hay_last) == last
+        if ((fold ? MemeImpl_foldAscii(hay_last) : hay_last) == last
             && (mid_len < 1
                 || __MemeImpl_windowEquals(_haystack + rel + 1,
                                            _needle + 1, mid_len, fold)))
@@ -937,7 +906,7 @@ mmint_t MemeImpl_SearchByBoyerMooreWithSensitivity
     /* Short needle, or too few candidate positions for BM preprocessing to
      * ever pay off: scan with SIMD instead of building the delta tables.
      * Handles both case-sensitive and case-insensitive matching; the latter
-     * folds through _bm_casefold_table so it agrees with the BM path. */
+     * folds through MemeImpl_foldAscii() so it agrees with the BM path. */
     if (__MemeImpl_shouldUseShortPath(_haystack_len, _needle_len))
     {
         if (haystack_is_cstr)
@@ -1043,11 +1012,11 @@ mmint_t MemeImpl_SearchByViolenceWithSensitivity(
 
         if ((_cs & MemeFlag_CaseSensitive) == 0)
         {
-            /* ASCII-only case folding, matching _bm_casefold_table
-             * (src/meme_impl__algorithm.c:319).  Bit arithmetic instead of
-             * tolower/toupper so the result does not depend on the CRT locale
-             * (tr_TR maps 'I' to U+0131). */
-            const unsigned folded = (unsigned)_key | 0x20u;
+            /* ASCII-only case folding through the shared helper
+             * (MemeImpl_foldAscii, meme/impl/casefold.h).  Locale-independent:
+             * toupper/tolower would follow the CRT locale, and tr_TR folds
+             * 'I' to U+0131. */
+            const unsigned folded = (unsigned)MemeImpl_foldAscii((uint8_t)_key);
 
             if (folded >= 0x61u && folded <= 0x7au) {
                 p_lo = strchr((const char*)_source, (char)folded);
@@ -1072,12 +1041,11 @@ mmint_t MemeImpl_SearchByViolenceWithSensitivity(
     else {
         if ((_cs & MemeFlag_CaseSensitive) == 0)
         {
-            /* ASCII-only case folding, matching _bm_casefold_table
-             * (src/meme_impl__algorithm.c:319).  Bit arithmetic instead of
-             * tolower/toupper so the result does not depend on the CRT locale
-             * (tr_TR maps 'I' to U+0131, which would fold to a non-adjacent
-             * byte pair here). */
-            const unsigned folded = (unsigned)_key | 0x20u;
+            /* ASCII-only case folding through the shared helper
+             * (MemeImpl_foldAscii, meme/impl/casefold.h).  Locale-independent:
+             * toupper/tolower would follow the CRT locale, and tr_TR folds
+             * 'I' to U+0131, which is not a neighbouring byte here. */
+            const unsigned folded = (unsigned)MemeImpl_foldAscii((uint8_t)_key);
 
             if (folded >= 0x61u && folded <= 0x7au) {
                 return mmsimd_u8_find_dual_val(
@@ -1118,11 +1086,11 @@ mmint_t MemeImpl_ReverseSearchByViolenceWithSensitivity(
 
         if ((_cs & MemeFlag_CaseSensitive) == 0)
         {
-            /* ASCII-only case folding, matching _bm_casefold_table
-             * (src/meme_impl__algorithm.c:319).  Bit arithmetic instead of
-             * tolower/toupper so the result does not depend on the CRT locale
-             * (tr_TR maps 'I' to U+0131). */
-            const unsigned folded = (unsigned)_key | 0x20u;
+            /* ASCII-only case folding through the shared helper
+             * (MemeImpl_foldAscii, meme/impl/casefold.h).  Locale-independent:
+             * toupper/tolower would follow the CRT locale, and tr_TR folds
+             * 'I' to U+0131. */
+            const unsigned folded = (unsigned)MemeImpl_foldAscii((uint8_t)_key);
 
             if (folded >= 0x61u && folded <= 0x7au) {
                 p_lo = strrchr((const char*)_source, (char)folded);
@@ -1150,10 +1118,10 @@ mmint_t MemeImpl_ReverseSearchByViolenceWithSensitivity(
      * */
     if ((_cs & MemeFlag_CaseSensitive) == 0)
     {
-        /* ASCII-only case folding, matching _bm_casefold_table.
-         * Bit arithmetic instead of tolower so the result does not depend on
-         * the CRT locale (tr_TR maps 'I' to U+0131). */
-        const unsigned folded = (unsigned)_key | 0x20u;
+        /* ASCII-only case folding through the shared helper
+         * (MemeImpl_foldAscii, meme/impl/casefold.h); locale-independent, so
+         * tr_TR does not map 'I' to a different byte. */
+        const unsigned folded = (unsigned)MemeImpl_foldAscii((uint8_t)_key);
 
         if (folded >= 0x61u && folded <= 0x7au) {
             /* Both cases of the key in one reverse SIMD pass. */

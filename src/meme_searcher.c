@@ -11,6 +11,7 @@
  */
 
 #include <meme/impl/algorithm.h>
+#include <meme/impl/casefold.h>
 #include <mego/predef/charset.h>
 #include <mego/predef/symbol/likely.h>
 #include <meme/impl/searcher.h>
@@ -27,15 +28,9 @@ MEME_EXTERN_C_SCOPE_START
 /* table builders (one per bad-char table width)                        */
 /* ------------------------------------------------------------------ */
 
-/* Fold one byte to lower case, matching __MemeImpl_casefoldTable in
- * meme_impl__algorithm.c.  Explicit ASCII codes rather than 'A'/'Z'/32 so the
- * fold does not depend on the execution character set; <mego/predef/charset.h>
- * already rejects non-ASCII-compatible charsets at compile time. */
-MG_CAPI_INLINE MemeByte_t __mmsrch_fold(MemeByte_t _c)
-{
-    return (_c >= 0x41u && _c <= 0x5Au)
-        ? (MemeByte_t)(_c | 0x20u) : _c;
-}
+/* Case folding is shared with meme_impl__algorithm.c through
+ * MemeImpl_foldAscii() (<meme/impl/casefold.h>), so the searcher and the
+ * string/buffer search engines cannot drift apart. */
 
 #define __MMSRCH_MAKEBAD(SUFFIX, DELTA_T, FOLD_EXPR, CAST)                    \
 static void __mmsrch_makeBadDelta_##SUFFIX(                                   \
@@ -49,7 +44,7 @@ static void __mmsrch_makeBadDelta_##SUFFIX(                                   \
     for (MemeInteger_t i = 0; i < _pat_len - 1; ++i)                          \
     {                                                                         \
         const MemeByte_t b = (MemeByte_t)(_pat[i]);                           \
-        _delta[_ci ? __mmsrch_fold(b) : b] = (DELTA_T)(_pat_len - 1 - i);     \
+        _delta[_ci ? MemeImpl_foldAscii(b) : b] = (DELTA_T)(_pat_len - 1 - i); \
     }                                                                         \
 }
 
@@ -104,7 +99,7 @@ static MemeInteger_t __mmsrch_bm_##SUFFIX(                                    \
         {                                                                     \
             /* _pat is stored pre-folded when matching is case-insensitive,\n
              * so only the haystack byte needs folding here. */               \
-            const MemeByte_t h = _ci ? __mmsrch_fold(_haystack[idx])          \
+            const MemeByte_t h = _ci ? MemeImpl_foldAscii(_haystack[idx])     \
                                      : _haystack[idx];                        \
             const MemeByte_t p = _pat[ni];                                    \
             if (h != p)                                                       \
@@ -121,7 +116,7 @@ static MemeInteger_t __mmsrch_bm_##SUFFIX(                                    \
             return idx + 1;                                                   \
                                                                               \
         {                                                                     \
-            const MemeByte_t hb = _ci ? __mmsrch_fold(_haystack[idx])         \
+            const MemeByte_t hb = _ci ? MemeImpl_foldAscii(_haystack[idx])    \
                                       : _haystack[idx];                       \
             const MemeInteger_t bad  = (MemeInteger_t)_b_delta[hb];           \
             const MemeInteger_t good = _g_delta[ni];                          \
@@ -343,7 +338,7 @@ MEME_API int MEME_STDCALL MemeSearcherStack_init(
         {
             mmbyte_t* dst = (mmbyte_t*)self->needle_ptr;
             for (size_t i = 0; i < n; ++i)
-                dst[i] = __mmsrch_fold(_needle[i]);
+                dst[i] = MemeImpl_foldAscii(_needle[i]);
         }
 
         switch (self->b_width)
