@@ -3,16 +3,11 @@ set_project("meme_string")
 
 set_xmakever("2.6.0")
 
--- Derive the version from include/meme/version.h (the value mmver_str()
--- reports at runtime) instead of maintaining a second copy in this file.
-local _ver_hdr   = io.readfile("include/meme/version.h") or ""
-local _ver_major = _ver_hdr:match("#define%s+MMVER_MAJOR%s+(%d+)")
-local _ver_minor = _ver_hdr:match("#define%s+MMVER_MINOR%s+(%d+)")
-local _ver_patch = _ver_hdr:match("#define%s+MMVER_PATCH%s+(%d+)")
-assert(_ver_major and _ver_minor and _ver_patch,
-       "cannot parse MMVER_MAJOR/MINOR/PATCH from include/meme/version.h")
-
-set_version(_ver_major .. "." .. _ver_minor .. "." .. _ver_patch, {build = "%Y%m%d%H%M"})
+-- Keep this in sync with include/meme/version.h, which is what mmver_str()
+-- reports at runtime and what the CMake build reads.  xmake evaluates this
+-- script in a sandbox where io/import/pcall are unavailable, so the header
+-- cannot be parsed here -- bump both when the version changes.
+set_version("0.0.11", {build = "%Y%m%d%H%M"})
 
 add_rules("mode.debug", "mode.release")
 
@@ -47,9 +42,8 @@ target("meme_string")
         "3rdparty/cvector/include"
     )
     add_files("src/*.c")
-    add_syslinks("pthread", "dl")
     if is_os("windows") ~= true then
-        add_syslinks("rt")
+        add_syslinks("pthread", "dl", "rt")
         add_cxxflags("-fPIC", "-fexceptions")
         add_ldflags ("-fPIC", "-fexceptions")
     end
@@ -93,16 +87,15 @@ target("mmpp_unittest")
         "3rdparty/catch2/include"
     )
     add_files("unit_test/mmpp_unittest/*.cpp")
-    add_syslinks("pthread", "dl")
     if is_os("windows") ~= true then
-        add_syslinks("rt")
+        add_syslinks("pthread", "dl", "rt")
     end
-    if has_config("test_enable") then
+    if has_config("memestr_test_enable") then
         add_deps("meme_string")
         add_links("meme_string")
     end
     on_load(function (target)
-        if has_config("test_enable") then
+        if has_config("memestr_test_enable") then
             target:set("enabled", true)
         else
             target:set("enabled", false)
@@ -115,16 +108,15 @@ target("mmpp_benchmark")
     set_kind("binary")
     set_languages("c11", "cxx17")
     add_files("test/mmpp_benchmark/*.cpp")
-    add_syslinks("pthread", "dl")
     if is_os("windows") ~= true then
-        add_syslinks("rt")
+        add_syslinks("pthread", "dl", "rt")
     end
-    if has_config("benchmark_enable") then
+    if has_config("memestr_benchmark_enable") then
         add_deps("meme_string")
         add_links("meme_string")
     end
     on_load(function (target)
-        if has_config("benchmark_enable") then
+        if has_config("memestr_benchmark_enable") then
             target:set("enabled", true)
         else
             target:set("enabled", false)

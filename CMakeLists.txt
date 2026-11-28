@@ -39,6 +39,13 @@ project(${MMSTR_PROJECT_NAME} VERSION ${MMSTR__VERSION_MAJOR}.${MMSTR__VERSION_M
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
              "${CMAKE_CURRENT_SOURCE_DIR}/include/meme/version.h")
 
+# enable_testing() must run unconditionally: the guard at the bottom of this
+# file registers a placeholder when no test was configured, and that placeholder
+# would be invisible to ctest without it.
+if (NOT ANDROID)
+  enable_testing()
+endif()
+
 option(MEMESTRING_SONAME_SUFFIX_ENABLE "Enable soname suffix of meme library" ON)
 option(MEMESTRING_BENCHMARK_ENABLE "Enable benchmark of meme library" OFF)
 option(MEMESTRING_UNITTEST_ENABLE  "Enable unit test of meme library" OFF)
@@ -197,7 +204,6 @@ if (MEMESTRING_BENCHMARK_ENABLE AND NOT ANDROID)
 endif()
 
 if (MEMESTRING_TEST_ENABLE AND NOT ANDROID)
-  enable_testing()
   set(MMTEST_PARENT_HEADER_DIR   ${CMAKE_CURRENT_SOURCE_DIR}/include CACHE PATH "" FORCE)
   set(MMTEST_PARENT_LIBRARY_FILE $<TARGET_FILE:${MMSTR_PROJECT_NAME}> CACHE FILEPATH "" FORCE)
   set(MMTEST_PARENT_LINKER_FILE  $<TARGET_LINKER_FILE:${MMSTR_PROJECT_NAME}> CACHE FILEPATH "" FORCE)
@@ -245,4 +251,23 @@ if (MEMESTRING_UNITTEST_ENABLE AND NOT ANDROID)
     add_test(NAME meme_atomic_unittest COMMAND meme_atomic_unittest)
     add_test(NAME meme_simd_unittest COMMAND meme_simd_unittest)
   endif()
+endif()
+
+# ---------------------------------------------------------------------------
+# CTest guard
+#
+# A tree configured without tests still produces a CTestTestfile, but with no
+# registered test ctest prints "No tests were found!!!" and exits 0 -- a CI run
+# that silently executes nothing.  Register one placeholder that fails on
+# purpose and names the switches to pass instead.
+#
+# The placeholder is only added when neither test switch is on: with
+# MEMESTRING_UNITTEST_ENABLE=ON the unit_test/mmpp_unittest subdirectory always
+# registers its own cxx11/14/17 entries, so ctest is never empty there.
+# ---------------------------------------------------------------------------
+if (NOT ANDROID AND NOT MEMESTRING_UNITTEST_ENABLE AND NOT MEMESTRING_TEST_ENABLE)
+  add_test(NAME tests_not_configured
+           COMMAND ${CMAKE_COMMAND} -E echo
+                   "No tests were configured. Re-run cmake with -DMEMESTRING_UNITTEST_ENABLE=ON -DMEMESTRING_TEST_ENABLE=ON")
+  set_tests_properties(tests_not_configured PROPERTIES WILL_FAIL TRUE)
 endif()
