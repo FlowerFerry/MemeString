@@ -29,8 +29,8 @@ MemeRuneIndex_isSpace(const mmbyte_t* _buf, int _size)
         if (_buf[0] == 0xC2)
         {
             switch (_buf[1]) {
-            case 0x85: // 下一行 (NEL)
-            case 0xA0: // 不间断空格
+            case 0x85: // U+0085 NEXT LINE (NEL)
+            case 0xA0: // U+00A0 NO-BREAK SPACE
                 return 1;
             default:
                 return 0;
@@ -43,29 +43,29 @@ MemeRuneIndex_isSpace(const mmbyte_t* _buf, int _size)
     case 3: {
         if (_buf[0] == 0xE3 && _buf[1] == 0x80 && _buf[2] == 0x80)
         {
-            // 中文全角空格
+            // U+3000 IDEOGRAPHIC SPACE
             return 1;
         }
         else if (_buf[0] == 0xE2 && _buf[1] == 0x80)
         {
             switch (_buf[2]) {
-            case 0x80: // EN空隔符
-            case 0x81: // EM空隔符
-            case 0x82: // EN空格 (nut)
-            case 0x83: // EM空格 (mutton)
-            case 0x84: // 三分之一EM空格
-            case 0x85: // 四分之一EM空格
-            case 0x86: // 六分之一EM空格
-            case 0x87: // 数字空格
-            case 0x88: // 标点空格
-            case 0x89: // 窄空格
-            case 0x8A: // 发宽空格
-            case 0x8B: // 零宽空格
-            case 0x8C: // 零宽不连字（Zero Width Non Joiner，简称“ZWNJ”）
-            case 0x8D: // 零宽连字（Zero Width Joiner，简称“ZWJ”）
-            case 0xA8: // 行分隔符（Line Separator）
-            case 0xA9: // 段分隔符（Paragraph Separator）
-            case 0xAF: // 窄式不换行空格（Narrow No-Break Space）
+            case 0x80: // U+2000 EN QUAD
+            case 0x81: // U+2001 EM QUAD
+            case 0x82: // U+2002 EN SPACE
+            case 0x83: // U+2003 EM SPACE
+            case 0x84: // U+2004 THREE-PER-EM SPACE
+            case 0x85: // U+2005 FOUR-PER-EM SPACE
+            case 0x86: // U+2006 SIX-PER-EM SPACE
+            case 0x87: // U+2007 FIGURE SPACE
+            case 0x88: // U+2008 PUNCTUATION SPACE
+            case 0x89: // U+2009 THIN SPACE
+            case 0x8A: // U+200A HAIR SPACE
+            case 0x8B: // U+200B ZERO WIDTH SPACE
+            case 0x8C: // U+200C ZERO WIDTH NON-JOINER (ZWNJ)
+            case 0x8D: // U+200D ZERO WIDTH JOINER (ZWJ)
+            case 0xA8: // U+2028 LINE SEPARATOR
+            case 0xA9: // U+2029 PARAGRAPH SEPARATOR
+            case 0xAF: // U+202F NARROW NO-BREAK SPACE
                 return 1;
             default:
                 return 0;
@@ -74,8 +74,8 @@ MemeRuneIndex_isSpace(const mmbyte_t* _buf, int _size)
         else if (_buf[0] == 0xE2 && _buf[1] == 0x81)
         {
             switch (_buf[2]) {
-            case 0x9F: // 中数学空格（Medium Mathematical Space，简称“MMSP”）
-            case 0xA0: // 文字连接符（Word Joiner）
+            case 0x9F: // U+205F MEDIUM MATHEMATICAL SPACE (MMSP)
+            case 0xA0: // U+2060 WORD JOINER
                 return 1;
             default:
                 return 0;
@@ -84,9 +84,9 @@ MemeRuneIndex_isSpace(const mmbyte_t* _buf, int _size)
         else if (_buf[0] == 0xE1)
         {
             if (_buf[1] == 0x9A && _buf[2] == 0x80)
-                return 1; // 欧甘空格（Ogham Space Mark）
+                return 1; // U+1680 OGHAM SPACE MARK
             else if (_buf[1] == 0xA0 && _buf[2] == 0x8E)
-                return 1; // 蒙古语元音分隔符
+                return 1; // U+180E MONGOLIAN VOWEL SEPARATOR
             else
                 return 0;
         }
@@ -144,31 +144,31 @@ MemeRuneIndex_isChineseDigit(const mmbyte_t* _buf, int _size)
     {
         switch (_buf[0]) {
         case 0xE3: {
-            // is 〇
+            // U+3007 IDEOGRAPHIC NUMBER ZERO
             return _buf[1] == 0x80 && _buf[2] == 0x87;
         }
         case 0xE4: {
             switch (_buf[1]) {
             case 0xB8: {
                 switch (_buf[2]) {
-                case 0x80: // is 一
-                case 0x83: // is 七
-                case 0x89: // is 三
+                case 0x80: // U+4E00 (one)
+                case 0x83: // U+4E03 (seven)
+                case 0x89: // U+4E09 (three)
                     return 1;
                 default:
                     return 0;
                 }
             }
             case 0xB9: {
-                // is 九
+                // U+4E5D (nine)
                 return _buf[2] == 0x9D;
             }
             case 0xBA: {
-                // is 二 or 五
+                // U+4E8C (two) or U+4E94 (five)
                 return _buf[2] == 0x8C || _buf[2] == 0x94;
             }
             case 0xBC: {
-                // is 伍
+                // U+4F0D (five, financial form)
                 return _buf[2] == 0x8D;
             }
             default:
@@ -177,36 +177,36 @@ MemeRuneIndex_isChineseDigit(const mmbyte_t* _buf, int _size)
         case 0xE5: {
             switch (_buf[1]) {
             case 0x85: {
-                // is 八 or 六
+                // U+516B (eight) or U+516D (six)
                 return _buf[2] == 0xAB || _buf[2] == 0xAD;
             }
             case 0x8F:
-                // is 叁
+                // U+53C1 (three, financial form)
                 return _buf[2] == 0x81;
             case 0x9B:
-                // is 四
+                // U+56DB (four)
                 return _buf[2] == 0x9B;
             case 0xA3:
-                // is 壹
+                // U+58F9 (one, financial form)
                 return _buf[2] == 0xB9;
             default:
                 return 0;
             }
         }
         case 0xE6: {
-            // is 捌 or 柒
+            // U+634C (eight, financial form) or U+67D2 (seven, financial form)
             return (_buf[1] == 0x8D && _buf[2] == 0x8C) || (_buf[1] == 0x9F && _buf[2] == 0x92);
         }
         case 0xE7: {
-            // is 玖
+            // U+7396 (nine, financial form)
             return _buf[1] == 0x8E && _buf[2] == 0x96;
         }
         case 0xE8: {
-            // is 肆 or 贰
+            // U+8086 (four, financial form) or U+8D30 (two, financial form)
             return (_buf[1] == 0x82 && _buf[2] == 0x86) || (_buf[1] == 0xB4 && _buf[2] == 0xB0);
         }
         case 0xE9: {
-            // is 陆 or 零
+            // U+9646 (six, financial form) or U+96F6 (zero)
             return (_buf[1] == 0x99 && _buf[2] == 0x86) || (_buf[1] == 0x9B && _buf[2] == 0xB6);
         }
         default:
