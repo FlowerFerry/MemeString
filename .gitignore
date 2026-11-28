@@ -30,3 +30,9 @@
 *.exe
 *.out
 *.app
+
+# Build output directories (CMake/xmake trees, per-config logs)
+build*
+
+# Visual Studio per-solution state
+.vs/

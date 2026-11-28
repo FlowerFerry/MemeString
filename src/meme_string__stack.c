@@ -26,13 +26,15 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringStack_init(
 	mmstr_ptr_t obj = NULL;
 
 	assert(_out && "MemeStringStack_init");
-	assert(_object_size != 0 && _object_size <= MMSTR__MAX_REG_BYTE_SIZE && "MemeStringStack_init");
-    
-	if (MEGO_SYMBOL__UNLIKELY(_object_size > MMSTR__OBJ_SIZE))
-		return (MGEC__OPNOTSUPP);
+
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
+		return (MGEC__INVAL);
 
 	obj = (mmstr_ptr_t)_out;
-	obj->small_.reg_size_ = (mmbyte_t)(_object_size / sizeof(mmint_t));
+	/* Record this build's own footprint, never the declared size: when the
+	 * caller owns a larger buffer its tail is left untouched, so advertising
+	 * the larger value would describe bytes this function never wrote. */
+	obj->small_.reg_size_ = MMSTR__OBJ_REG_SIZE;
 	obj->small_.buffer_[0] = '\0';
 	obj->small_.type_ = MemeString_ImplType_small;
 	obj->small_.capacity_ = MMSTR__GET_SMALL_BUF_MAX_SIZE;
@@ -42,6 +44,13 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringStack_init(
 MEME_EXTERN_C MEME_API mmsstk_t MEME_STDCALL MemeStringStack_getInitObject(size_t _object_size)
 {
 	mmstrstk_t stack;
+
+	/* Returns a full-size object by value, so only the canonical size can be
+	 * honoured; anything else is clamped rather than handed back as an
+	 * uninitialised struct. */
+	if (_object_size != MMSTR__OBJ_SIZE)
+		_object_size = MMSTR__OBJ_SIZE;
+
 	MemeStringStack_init(&stack, _object_size);
 	return stack;
 }
@@ -57,6 +66,9 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringStack_initTakeOverUserObject(
 	//int result = 0;
 
 	if (MEGO_SYMBOL__UNLIKELY(_out == NULL || _user_data == NULL || _destruct_fn == NULL || _data_fn == NULL || _size_fn == NULL))
+		return MGEC__INVAL;
+
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
 		return MGEC__INVAL;
 
 	len = _size_fn(_user_data);
@@ -80,6 +92,17 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringStack_unInit(mmsstk_t* _out, s
 {
 
 	assert((mmstr_cptr_t)_out != NULL && "MemeStringStack_unInit");
+
+	/* The storage tier alone decides what has to be released, so the declared
+	 * size plays no part here.  The parameter stays in the signature because
+	 * the public header exposes it through mmstrstk_uninit_v0() and several
+	 * internal callers pass 0 on purpose. */
+	(void)_object_size;
+
+	/* An object with a foreign footprint came from a build with a wider
+	 * layout; reading its type tag at the offset used below would be wrong. */
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkObjFootprint((mmstr_cptr_t)_out)))
+		return MGEC__OPNOTSUPP;
 
 	switch (MMSTR__GET_IMPLTYPE((mmstr_cptr_t)_out)) {
 	case MemeString_ImplType_small:
@@ -116,7 +139,9 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringStack_initByU8bytesAndType(
 	MemeString_ImplType_t type;
 
 	assert(_out && "MemeStringStack_initByU8bytesAndType");
-	assert(_object_size != 0 && _object_size <= MMSTR__MAX_REG_BYTE_SIZE && "MemeStringStack_initByU8bytesAndType");
+
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
+		return (MGEC__INVAL);
 
 	if (MEGO_SYMBOL__UNLIKELY(_utf8 == NULL))
 		return mmstrstk_init_v0(_out, _object_size);
@@ -169,8 +194,10 @@ MEME_STDCALL MemeStringStack_initByU16bytesAndType(
 	MemeString_ImplType_t type;
 	
     assert(_out && "MemeStringStack_initByU16bytesAndType");
-    assert(_object_size != 0 && _object_size <= MMSTR__MAX_REG_BYTE_SIZE && "MemeStringStack_initByU16bytesAndType");
-	
+
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
+		return (MGEC__INVAL);
+
 	if (MEGO_SYMBOL__UNLIKELY(_buf == NULL))
 		return mmstrstk_init_v0(_out, _object_size);
 	
@@ -250,7 +277,9 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringStack_initByOther(
 {
 
 	assert(_out);
-	assert(_object_size != 0 && _object_size <= MMSTR__MAX_REG_BYTE_SIZE);
+
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
+		return (MGEC__INVAL);
 
 	if (MEGO_SYMBOL__UNLIKELY(_other == NULL))
 		return mmstrstk_init_v0(_out, _object_size);
@@ -300,6 +329,9 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringStack_initByBuffer(
 	mmsstk_t* _out, size_t _object_size, MemeBuffer_Const_t _other, MemeInteger_t _offset)
 {
 	MemeInteger_t length = 0;
+
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
+		return (MGEC__INVAL);
 
 	if (MEGO_SYMBOL__UNLIKELY(_other == NULL))
 		return mmstrstk_init_v0(_out, _object_size);
@@ -495,6 +527,13 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringStack_reset(
 
 	assert(_out);
 
+	/* Same contract as MemeStringStack_unInit(): the declared size is not
+	 * needed to clear an object, and callers pass 0. */
+	(void)_object_size;
+
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkObjFootprint((mmstr_cptr_t)_out)))
+		return MGEC__OPNOTSUPP;
+
 	obj = (mms_t)_out;
 	switch (MMSTR__GET_IMPLTYPE(obj)) {
 	case MemeString_UnsafeStorageType_view:
@@ -528,12 +567,24 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringStack_assign(
 
 	assert(_s != NULL && "MemeStringStack_assign");
 
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
+		return (MGEC__INVAL);
+
 	if (_other == NULL)
 		return mmstrstk_reset_v0(_s, _object_size);
 	
 	if (((void*)_s == (void*)_other))
 		return 0;
-	
+
+	/* A target carrying a foreign footprint belongs to a build with a wider
+	 * layout and must not be rewritten with ours.  A zero footprint is the
+	 * "not initialised yet" case and is tolerated, as before. */
+	{
+		const size_t footprint = (size_t)MemeStringImpl_objByteSize((mmstr_cptr_t)_s);
+		if (MEGO_SYMBOL__UNLIKELY(footprint != 0 && footprint != MMSTR__OBJ_SIZE))
+			return (MGEC__OPNOTSUPP);
+	}
+
 	mmstrstk_uninit_v0(_s, 0);
 	
 	// switch (MMSTR__GET_IMPLTYPE(_other))
@@ -590,16 +641,22 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringStack_assignByU8bytes(
 
 	assert(_s != NULL && MemeStringStack_assignByU8bytes != NULL);
 
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
+		return (MGEC__INVAL);
+
 	if (_utf8 == NULL)
 		return mmstrstk_reset_v0((mmstrstk_t*)_s, _object_size);
 	
 	if ((MemeStringImpl_byteData((mms_t)_s) == _utf8))
 		return 0;
 
-	result = MemeStringStack_unInit(_s, sizeof(mmsstk_t));
+	/* MMSTR__OBJ_SIZE, not the declared size: the footprint recorded in the
+	 * object is always this build's own, and a larger declared size only means
+	 * there is unused room after it. */
+	result = MemeStringStack_unInit(_s, MMSTR__OBJ_SIZE);
 	if ((result != 0))
 		return result;
-	result = MemeStringStack_initByU8bytes(_s, sizeof(mmsstk_t), _utf8, _len);
+	result = MemeStringStack_initByU8bytes(_s, MMSTR__OBJ_SIZE, _utf8, _len);
 	return result;
 }
 
@@ -642,16 +699,21 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringStack_assignByBuffer(
 	assert(_s != NULL     && MemeStringStack_assignByBuffer != NULL);
 	assert(_other != NULL && MemeStringStack_assignByBuffer != NULL);
 
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
+		return (MGEC__INVAL);
+
 	if (_other == NULL)
 		return mmstrstk_reset_v0(_s, _object_size);
 	
 	if (((void*)_s == (void*)_other))
 		return 0;
 
-	result = MemeStringStack_unInit(_s, sizeof(mmsstk_t));
+	/* See MemeStringStack_assignByU8bytes(): the footprint is always
+	 * MMSTR__OBJ_SIZE. */
+	result = MemeStringStack_unInit(_s, MMSTR__OBJ_SIZE);
 	if ((result != 0))
 		return result;
-	return MemeStringStack_initByBuffer(_s, sizeof(mmsstk_t), _other, _offset);
+	return MemeStringStack_initByBuffer(_s, MMSTR__OBJ_SIZE, _other, _offset);
 }
 
 MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringStack_regSize(const mmstrstk_t* _str)
@@ -3059,7 +3121,9 @@ MEME_STDCALL MemeStringViewUnsafeStack_init(
 	MemeStringViewUnsafe_t* p = (MemeStringViewUnsafe_t*)_s;
 
 	assert(_s != NULL && "MemeStringViewUnsafeStack_init");
-	assert(_object_size != 0 && _object_size <= MMSTR__MAX_REG_BYTE_SIZE && "MemeStringViewUnsafeStack_init");
+
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
+		return (MGEC__INVAL);
 
 	if (_buf == NULL)
 		_buf = MemeStringImpl_default();
@@ -3070,7 +3134,7 @@ MEME_STDCALL MemeStringViewUnsafeStack_init(
 	//if (_len <= MMS__GET_SMALL_BUFFER_SIZE)
 	//	return MemeStringSmall_initByU8bytes((MemeStringSmall_t*)_s, _buf, _len);
 
-	p->reg_size_ = (mmbyte_t)(_object_size / sizeof(mmint_t));
+	p->reg_size_ = MMSTR__OBJ_REG_SIZE;
 	p->data_   = _buf;
 	p->size_   = _len;
 	p->type_   = MemeString_ImplType_view;
@@ -3083,7 +3147,9 @@ MEME_STDCALL MemeStringViewUnsafeStack_initByOther(
 {
 	assert(_s != NULL		&& MemeStringViewUnsafeStack_initByOther != NULL);
 	assert(_other != NULL	&& MemeStringViewUnsafeStack_initByOther != NULL);
-	assert(_object_size != 0 && _object_size <= MMSTR__MAX_REG_BYTE_SIZE);
+
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
+		return (MGEC__INVAL);
 
 	if (MMSTR__GET_IMPLTYPE((mmstr_cptr_t)_other) == MemeString_ImplType_view)
 	{

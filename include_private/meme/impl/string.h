@@ -7,6 +7,7 @@
 
 #include <mego/predef/symbol/inline.h>
 #include <mego/predef/symbol/static_assert.h>
+#include <mego/err/ec.h>
 #include <stdint.h>
 #include <limits.h>
 #include <assert.h>
@@ -46,6 +47,44 @@
 #ifndef MMSTR__MAX_REG_BYTE_SIZE
 #define MMSTR__MAX_REG_BYTE_SIZE ((0xF) * sizeof(mmint_t))
 #endif
+
+#ifndef MMSTR__MIN_OBJ_REG_SIZE
+/* A stack object needs one header byte (reg_size_), one pointer slot and the
+ * size_/type_ footer.  Anything below three registers cannot describe this
+ * type at all, so that is the structural floor for every *_t in this library
+ * (string, buffer, variable_buffer and both view types). */
+#define MMSTR__MIN_OBJ_REG_SIZE (3)
+#endif
+
+#ifndef MMSTR__MIN_OBJ_BYTE_SIZE
+#define MMSTR__MIN_OBJ_BYTE_SIZE (sizeof(mmint_t) * MMSTR__MIN_OBJ_REG_SIZE)
+#endif
+
+MEGO__STATIC_ASSERT(
+    MMSTR__OBJ_REG_SIZE >= MMSTR__MIN_OBJ_REG_SIZE, MemeStringObjRegSizeTooSmall,
+    "MMSTR__OBJ_REG_SIZE must not drop below the structural minimum");
+
+/*! Check the object size declared by the caller.
+ *
+ *  @param _object_size Byte size of the buffer the caller owns for the stack
+ *                      object.
+ *  @return 0 when the value can describe a stack object, MGEC__INVAL otherwise.
+ *
+ *  A value above MMSTR__OBJ_SIZE is accepted on purpose: this build writes only
+ *  its own footprint and leaves the extra bytes untouched, which is what a
+ *  caller that owns a larger buffer expects.  The footprint that was actually
+ *  used is stored in reg_size_ (byte 0), and readers must go by that field
+ *  rather than by the declared size.
+ */
+MG_CAPI_INLINE int
+MemeStringImpl_checkDeclaredObjSize(size_t _object_size)
+{
+    if (_object_size < MMSTR__MIN_OBJ_BYTE_SIZE || _object_size > MMSTR__MAX_REG_BYTE_SIZE)
+        return MGEC__INVAL;
+    if ((_object_size % sizeof(mmint_t)) != 0)
+        return MGEC__INVAL;
+    return 0;
+}
 
 MEME_EXTERN_C_SCOPE_START
 
@@ -292,6 +331,17 @@ MG_CAPI_INLINE int MemeStringImpl_objRegSize(mmstr_cptr_t _str)
 MG_CAPI_INLINE int MemeStringImpl_objByteSize(mmstr_cptr_t _str)
 {
     return _str->none_.reg_size_ * sizeof(mmint_t);
+}
+
+/*! Footprint check for objects this build did not create.
+ *
+ *  A footprint other than MMSTR__OBJ_SIZE means the object was produced by a
+ *  build with a wider layout: the tier offsets of that layout are not known
+ *  here, so callers must reject it instead of parsing it as their own.
+ */
+MG_CAPI_INLINE int MemeStringImpl_checkObjFootprint(mmstr_cptr_t _str)
+{
+    return MemeStringImpl_objByteSize(_str) == MMSTR__OBJ_SIZE ? 0 : MGEC__OPNOTSUPP;
 }
 
 //int

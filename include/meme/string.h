@@ -104,15 +104,19 @@ MEME_STDCALL MemeStringOption_getStorageSmallLimit();
  *
  * @param[out] _out         Pointer to the stack object to initialize.
  *                          Must not be @c NULL.
- * @param[in]  _object_size Byte size of the caller's @c mmsstk_t instance
- *                          (typically @c sizeof(mmsstk_t) or
- *                          @c MMSTR__OBJ_SIZE).
- *                          Must be greater than 0 and must not exceed
- *                          @c MMSTR__OBJ_SIZE.  If it exceeds
- *                          @c MMSTR__OBJ_SIZE the function returns
- *                          @c MGEC__OPNOTSUPP without touching @p _out.
+ * @param[in]  _object_size Byte size of the buffer the caller owns for this
+ *                          object.  Must be at least
+ *                          @c MMSTR__MIN_OBJ_BYTE_SIZE -- one header byte, one
+ *                          pointer slot and the size_/type_ footer -- and a
+ *                          whole number of registers.  A larger value is
+ *                          accepted: only this build's footprint is written and
+ *                          the extra bytes are left untouched.  The footprint
+ *                          that was actually used is recorded in @c reg_size_,
+ *                          and readers must go by that field rather than by the
+ *                          value passed here.
  *
- * @return  0 on success, @c MGEC__OPNOTSUPP if @p _object_size is out of range.
+ * @return  0 on success, @c MGEC__INVAL when @p _object_size cannot describe a
+ *          stack object.
  *
  * @note This function does **not** allocate any memory.
  * @note Pair every successful call with MemeStringStack_unInit() or
@@ -152,7 +156,7 @@ MEGO_SYMBOL__DEPRECATED
  *
  * @param[out] _out          Pointer to the stack object to initialize.
  *                           Must not be @c NULL.
- * @param[in]  _object_size  Byte size of the caller's @c mmsstk_t instance.
+ * @param[in]  _object_size  Byte size of the caller's @c mmsstk_t instance (must be at least the 3-register floor; larger values are accepted).
  * @param[in]  _user_data    Opaque pointer to the user-managed data object.
  *                           Must not be @c NULL.
  * @param[in]  _destruct_fn  Callback invoked to destroy @p _user_data once
@@ -209,7 +213,7 @@ MEME_API int
  *
  * @param[out] _out         Pointer to the stack object to initialize.
  *                          Must not be @c NULL.
- * @param[in]  _object_size Byte size of the caller's @c mmsstk_t instance.
+ * @param[in]  _object_size Byte size of the caller's @c mmsstk_t instance (must be at least the 3-register floor; larger values are accepted).
  * @param[in]  _other       Source string to copy from.
  *                          If @c NULL, @p _out is initialized to an empty
  *                          string (equivalent to MemeStringStack_init()).
@@ -252,7 +256,7 @@ MEME_API int
  *
  * @param[out] _out         Pointer to the stack object to initialize.
  *                          Must not be @c NULL.
- * @param[in]  _object_size Byte size of the caller's @c mmsstk_t instance.
+ * @param[in]  _object_size Byte size of the caller's @c mmsstk_t instance (must be at least the 3-register floor; larger values are accepted).
  * @param[in]  _other       Source buffer to read from.
  *                          If @c NULL, @p _out is initialized to an empty string.
  * @param[in]  _offset      Byte offset into @p _other at which reading begins.
@@ -286,7 +290,7 @@ MEME_STDCALL MemeStringStack_initByBuffer(
  *
  * @param[out] _out         Pointer to the stack object to initialize.
  *                          Must not be @c NULL.
- * @param[in]  _object_size Byte size of the caller's @c mmsstk_t instance.
+ * @param[in]  _object_size Byte size of the caller's @c mmsstk_t instance (must be at least the 3-register floor; larger values are accepted).
  * @param[in]  _count       Intended repeat count.
  * @param[in]  _ch          The Unicode rune to encode as UTF-8.
  *                          Must be a valid rune (@c MemeRune_isValid() != 0).
@@ -317,7 +321,7 @@ MEME_API int
  *
  * @param[out] _out         Pointer to the stack object to initialize.
  *                          Must not be @c NULL.
- * @param[in]  _object_size Byte size of the caller's @c mmsstk_t instance.
+ * @param[in]  _object_size Byte size of the caller's @c mmsstk_t instance (must be at least the 3-register floor; larger values are accepted).
  * @param[in]  _utf8        Pointer to the UTF-8 encoded byte data.
  *                          If @c NULL, @p _out is initialized to an empty string.
  * @param[in]  _len         Number of bytes in @p _utf8 to use.
@@ -355,7 +359,7 @@ MEME_API int
  *
  * @param[out] _out         Pointer to the stack object to initialize.
  *                          Must not be @c NULL.
- * @param[in]  _object_size Byte size of the caller's @c mmsstk_t instance.
+ * @param[in]  _object_size Byte size of the caller's @c mmsstk_t instance (must be at least the 3-register floor; larger values are accepted).
  * @param[in]  _utf8        Pointer to the UTF-8 encoded byte data.
  *                          If @c NULL, @p _out is initialized to an empty string.
  * @param[in]  _len         Number of bytes in @p _utf8 to use.
@@ -391,7 +395,7 @@ MEME_API int
  *
  * @param[out] _out         Pointer to the stack object to initialize.
  *                          Must not be @c NULL.
- * @param[in]  _object_size Byte size of the caller's @c mmsstk_t instance.
+ * @param[in]  _object_size Byte size of the caller's @c mmsstk_t instance (must be at least the 3-register floor; larger values are accepted).
  * @param[in]  _buf         Pointer to the UTF-16 code-unit array.
  *                          If @c NULL, @p _out is initialized to an empty string.
  * @param[in]  _len         Number of UTF-16 code units in @p _buf (not bytes).
@@ -422,7 +426,7 @@ MEME_API int
  *
  * @param[out] _out         Pointer to the stack object to initialize.
  *                          Must not be @c NULL.
- * @param[in]  _object_size Byte size of the caller's @c mmsstk_t instance.
+ * @param[in]  _object_size Byte size of the caller's @c mmsstk_t instance (must be at least the 3-register floor; larger values are accepted).
  * @param[in]  _buf         Pointer to the UTF-16 code-unit array.
  *                          If @c NULL, @p _out is initialized to an empty string.
  * @param[in]  _len         Number of UTF-16 code units in @p _buf (not bytes).
@@ -461,7 +465,7 @@ MEME_API int
  *
  * @param[out] _out         Pointer to the stack object to initialize.
  *                          Must not be @c NULL.
- * @param[in]  _object_size Byte size of the caller's @c mmsstk_t instance.
+ * @param[in]  _object_size Byte size of the caller's @c mmsstk_t instance (must be at least the 3-register floor; larger values are accepted).
  * @param[in]  _interval    Optional separator bytes inserted between each
  *                          encoded hex pair.  Pass @c NULL or an empty string
  *                          for no separator.
@@ -504,7 +508,7 @@ MEME_API int
  *
  * @param[out] _out         Pointer to the stack object to initialize.
  *                          Must not be @c NULL.
- * @param[in]  _object_size Byte size of the caller's @c mmsstk_t instance.
+ * @param[in]  _object_size Byte size of the caller's @c mmsstk_t instance (must be at least the 3-register floor; larger values are accepted).
  * @param[in]  _other       Source string to copy from.
  *                          If @c NULL, @p _out is initialized to an empty string.
  *
@@ -538,7 +542,9 @@ MEME_API int
  *
  * @param[in,out] _out        Pointer to an initialized MemeStringStack object.
  *                            Must not be @c NULL.
- * @param[in]     _object_size Byte size of the caller's @c mmsstk_t instance.
+ * @param[in]     _object_size Ignored.  The storage tier alone decides what has
+ *                            to be released or cleared; the parameter is kept
+ *                            because the public inline wrappers expose it.
  *
  * @return  0 on success, @c MGEC__OPNOTSUPP for an unrecognized storage type.
  *
@@ -577,7 +583,9 @@ MEME_API int
  *
  * @param[in,out] _out        Pointer to an initialized MemeStringStack object.
  *                            Must not be @c NULL.
- * @param[in]     _object_size Byte size of the caller's @c mmsstk_t instance.
+ * @param[in]     _object_size Ignored.  The storage tier alone decides what has
+ *                            to be released or cleared; the parameter is kept
+ *                            because the public inline wrappers expose it.
  *
  * @return  0 on success, @c MGEC__OPNOTSUPP for an unrecognized storage type.
  *
@@ -2175,9 +2183,14 @@ MEME_API MemeInteger_t
 MG_CAPI_INLINE mmstrstk_t
 mmstrstk_get_init_v0(size_t _object_size)
 {
-    assert(_object_size != 0 && "mmstrstk_get_init_v0");
-	
 	mmstrstk_t _out;
+
+	/* Returns a full-size object by value, so only the canonical size can be
+	 * honoured; anything else is clamped rather than handing back an
+	 * uninitialised struct. */
+	if (_object_size != MMSTR__OBJ_SIZE)
+		_object_size = MMSTR__OBJ_SIZE;
+
 	MemeStringStack_init(&_out, _object_size);
 	return _out;
 }

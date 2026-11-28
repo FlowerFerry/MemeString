@@ -6,6 +6,7 @@
 #include "test_meme_string_index.h"
 #include "test_meme_string_convert.h"
 #include "test_meme_string_other.h"
+#include "test_meme_string_stack.h"
 #include "test_meme_buffer.h"
 #include "test_meme_variable_buffer.h"
 #include "test_meme_rune.h"
@@ -24,6 +25,7 @@ int main(int _argc, char *_argv[])
     MU_RUN_SUITE(test_meme_string_index);
     MU_RUN_SUITE(test_meme_string_convert);
     MU_RUN_SUITE(test_meme_string_other);
+    MU_RUN_SUITE(test_meme_string_stack);
     MU_RUN_SUITE(test_meme_buffer);
     MU_RUN_SUITE(test_meme_variable_buffer);
     MU_RUN_SUITE(test_meme_rune);

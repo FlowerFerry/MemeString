@@ -33,7 +33,9 @@ MEME_STDCALL MemeBufferStack_initByBytes(
 	mmbufstk_t* _out, size_t _object_size, const MemeByte_t* _utf8, MemeInteger_t _len)
 {
 	assert(_out != NULL && "MemeBufferStack_initByBytes");
-	assert(_object_size != 0 && _object_size <= MMSTR__MAX_REG_BYTE_SIZE && "MemeBufferStack_initByBytes");
+
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
+		return (MGEC__INVAL);
 
 	/* A null source or a negative length cannot describe any bytes. Buffer is a
 	 * binary container with no strlen() fallback, so treat the request as
@@ -280,10 +282,13 @@ MEME_STDCALL MemeBufferViewUnsafeStack_init(
 	MemeStringViewUnsafe_t* p = (MemeStringViewUnsafe_t*)_self;
 
 	assert(_self != NULL && MemeBufferViewUnsafeStack_init);
-	
+
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
+		return (MGEC__INVAL);
+
     if (_buf == NULL)
 	{
-		p->reg_size_ = (mmbyte_t)(_object_size / sizeof(mmint_t));
+		p->reg_size_ = MMSTR__OBJ_REG_SIZE;
         p->data_ = NULL;
         p->size_ = 0;
         p->type_ = MemeBuffer_UnsafeStorageType_view;
@@ -293,7 +298,7 @@ MEME_STDCALL MemeBufferViewUnsafeStack_init(
 	if (_len < 0)
 		_len = strlen((const char*)_buf);
 	
-	p->reg_size_ = (mmbyte_t)(_object_size / sizeof(mmint_t));
+	p->reg_size_ = MMSTR__OBJ_REG_SIZE;
 	p->data_ = _buf;
 	p->size_ = _len;
 	p->type_ = MemeBuffer_UnsafeStorageType_view;
@@ -311,6 +316,9 @@ MEME_STDCALL MemeBufferViewUnsafeStack_initByOther(
 	
 	assert(_self != NULL  && MemeBufferViewUnsafeStack_initByOther);
 	assert(_other != NULL && MemeBufferViewUnsafeStack_initByOther);
+
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
+		return (MGEC__INVAL);
 
 	if (MMSTR__GET_IMPLTYPE((mmstr_cptr_t)_other) == MemeString_ImplType_view)
 	{
@@ -360,6 +368,9 @@ MEME_STDCALL MemeBufferViewUnsafeStack_assignByOther(
 	
 	assert(_self != NULL  && MemeStringViewUnsafeStack_assignByOther);
 	assert(_other != NULL && MemeStringViewUnsafeStack_assignByOther);
+
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
+		return (MGEC__INVAL);
 
 	if (MMSTR__GET_IMPLTYPE((mmstr_cptr_t)_other) == MemeString_ImplType_view)
 	{
