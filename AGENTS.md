@@ -3,6 +3,10 @@
 
 Context and conventions for AI coding assistants working on this codebase.
 
+> Code is referenced by **symbol name** (function / class / macro) rather than by
+> line number on purpose: line numbers rot with every refactor. Search for the
+> symbol instead of trusting a number.
+
 ## Project Overview
 
 **MemeString** (version: see `include/meme/version.h`) is a cross-platform C string library designed to safely cross dynamic library boundaries. It provides a C11 shared library (`libmeme_string`) and a C++ header wrapper layer (`memepp/`).
@@ -200,10 +204,11 @@ dll_set_config(&raw_var, MMVAR__OBJ_SIZE);
 #### Key Implementation Files
 
 - Base templates: `include/memepp/dll.hpp`
-- String specializations: `include/memepp/string_tmpimpl.hpp` (lines 400–443)
-- Buffer specializations: `include/memepp/buffer_tmpimpl.hpp` (lines 12–54)
-- Variant specializations: `include/memepp/variant_tmpimpl.hpp` (lines 284–322)
-- Varts specializations: `include/memepp/varts_tmpimpl.hpp` (lines 10–44)
+- String specializations: `include/memepp/string_tmpimpl.hpp`
+  (`import_from_dll` / `export_into_dll` for `string` and `string_view`)
+- Buffer specializations: `include/memepp/buffer_tmpimpl.hpp` (same pair for `buffer`)
+- Variant specializations: `include/memepp/variant_tmpimpl.hpp` (same pair for `variant`)
+- Varts specializations: `include/memepp/varts_tmpimpl.hpp` (same pair for `varts`)
 - Unit tests: `unit_test/mmpp_unittest/test_dll_import_export.cpp`
 
 ### Conversion Framework
@@ -222,33 +227,57 @@ mm_from(t), mm_view(t), mm_into(t), mm_to(t)
 
 ## ⚠️ Critical AI Agent Gotchas (Memory & Lifecycle)
 
-**IMPORTANT FOR AI ASSISTANTS**: Do NOT apply standard `std::string_view` lifecycle warnings to `memepp::string_view` or `memepp::buffer_view` when they are used as associative container keys.
+### When a `memepp::string_view` is safe, and when it is not
 
-### The Shared-State View Mechanism
+A `memepp::string_view` / `memepp::buffer_view` is a **non-owning** pointer plus a
+length. Whether it stays valid after the source object dies depends entirely on
+the source's storage tier — see `string_view(const string&)` in
+`include/memepp/string_view_impl.hpp`:
 
-In standard C++, using a `string_view` as a key in a `std::unordered_map` is dangerous if the underlying `std::string` is destroyed (resulting in a dangling pointer).
+| Source storage | What the view gets | Valid after the source dies? |
+|----------------|--------------------|------------------------------|
+| `large` / `user` | a shared, reference-counted handle (refcount +1) | **yes** — the view keeps the block alive |
+| `small` | a pointer into the source's inline buffer | **no** — it dies with the source object |
+| `medium` | a pointer into the source's heap buffer, no refcount | **no** — the buffer is freed with the source |
 
-However, **MemeString solves this via internal shared types**:
+So "MemeString views are always safe in containers" is **not** true. A view taken
+from a `small` or `medium` string dangles as soon as that string is destroyed,
+reset, or reallocated. The same conditional lives in
+`MemeBufferViewUnsafeStack_initByOther`, so `buffer_view` obeys the same tier
+rule: most buffers end up `large` because the byte constructors force it, but a
+buffer assigned from a small string stays `small` — apply the same questions
+below.
 
-1. When a `memepp::string` (or buffer) is used to generate a `memepp::string_view` (or `memepp::buffer_view`) for use as a key in containers like `std::unordered_map`, the underlying `memepp::string` internally converts its storage to a **shared/reference-counted type** (e.g., `large` or `user` type).
-2. The generated view shares this reference-counted lifecycle.
-3. **Result**: Even if the original `memepp::string` goes out of scope and is destroyed, the memory backing the `memepp::string_view` inside the `unordered_map` remains perfectly valid. There is **no memory leak and no dangling pointer**.
+### Making a view own its data
 
-**AI Actionable Rule**: If you see `memepp::string_view` or `memepp::buffer_view` being inserted into a map/set, **do not flag it as a memory error**. Acknowledge that MemeString's reference-counting mechanism safely spans the lifecycle of the view.
+Promote the source to a shared tier first:
 
-### Example of Safe View Usage
 ```cpp
-#include <memepp/hash/std/hash.hpp>
-#include <unordered_map>
-
-// ...
-
 memepp::string my_str = "hello world";
-std::unordered_map<memepp::string_view, int> map;
-map.insert({my_str.to_shared_storage(), 42}); 
 
-// my_str goes out of scope here, but map's key remains valid because...
+memepp::string_view owned = my_str.to_shared_storage();  // safe: owns a large block
+std::unordered_map<memepp::string_view, int> map;
+map.insert({owned, 42});         // key outlives my_str
+
+map.insert({my_str, 42});        // ⚠️ small/medium source: the key dangles
 ```
+
+`string::to_shared_storage()` returns `*this` unchanged when the source is already
+`large` / `user` (a cheap refcount copy) and copies the bytes into a fresh `large`
+block otherwise. `string_view(string&&)` performs the same promotion
+automatically, so a view built from an rvalue string owns its data.
+
+### AI Actionable Rule
+
+When a `memepp::string_view` / `buffer_view` is stored in (or used as a key of) a
+container, ask two questions before judging it:
+
+1. Was it built from `to_shared_storage()` (or from an rvalue `string`)?
+2. Is the source itself `large` / `user`?
+
+If neither holds, the view does **not** own its data and a dangling pointer is a
+real finding — report it. Do not apply a blanket "MemeString views are always
+safe" rule; only the shared tiers are.
 
 
 ## Thread Safety
@@ -330,7 +359,8 @@ All `const` methods (`data()`, `c_str()`, `size()`, `empty()`, `find()`, `compar
 - Large refcounted string: `include_private/meme/impl/string_p__large.h`, `src/meme_impl__string_large.c`
 - User refcounted string: `include_private/meme/impl/string_p__user.h`, `src/meme_impl__string_user.c`
 - Copy/assign/swap: `src/meme_string__stack.c` (`MemeStringStack_initByOther`, `MemeStringStack_assign`), `src/meme_string__basics.c` (`MemeString_swap`)
-- Global MediumLimit: `src/meme_string__basics.c:590-615`
+- Global MediumLimit: `src/meme_string__basics.c`
+  (`MemeStringOption_setStorageMediumLimit` / `MemeStringOption_getStorageMediumLimit`)
 
 ## Naming Conventions
 
@@ -406,7 +436,7 @@ cd build && ctest
 
 ## Key File References
 
-- Core string implementation: [src/meme_string__stack.c](/D:\-mego_openlib\MemeString\src\meme_string__stack.c) (2794 lines)
+- Core string implementation: [src/meme_string__stack.c](/D:\-mego_openlib\MemeString\src\meme_string__stack.c)
 
 - Search algorithms: [src/meme_impl__algorithm.c](/D:\-mego_openlib\MemeString\src\meme_impl__algorithm.c)
 
