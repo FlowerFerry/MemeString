@@ -730,8 +730,10 @@ TEST_CASE("memepp::varts DLL import/export — import rvalue", "[dll][varts]")
     memepp::varts src{ var, 1700000000LL, static_cast<int8_t>(3) };
 
     // Produce the raw struct through the public export path.  memcpy'ing a live
-    // varts would duplicate the payload without touching the refcount and rely
-    // on the callee swapping it back out to avoid a double release.
+    // varts would duplicate the payload without touching the refcount, so the
+    // export && overload is used to move ownership into the raw struct instead.
+    // The import below deep-copies the nested variant and uninit's the source
+    // itself, so the caller must not uninit raw.var afterwards.
     auto raw = memepp::export_into_dll<mmvtsstk_t>(std::move(src), MMVTS__OBJ_SIZE);
 
     // Moving out through export must leave the source cleared.
@@ -743,4 +745,124 @@ TEST_CASE("memepp::varts DLL import/export — import rvalue", "[dll][varts]")
     REQUIRE(imported.timestamp() == 1700000000LL);
     REQUIRE(imported.userdata() == 3);
     REQUIRE(imported.var().get_or<memepp::string>() == str);
+}
+
+// ============================================================================
+// ABI contract: import_from_dll must deep-copy, never share with the exporter
+// ============================================================================
+
+namespace {
+
+struct VartsUserPayload
+{
+    std::string bytes;
+};
+
+int g_varts_user_destructs = 0;
+
+void varts_user_destruct(void* _obj)
+{
+    (void)_obj;
+    ++g_varts_user_destructs;
+}
+
+const char* varts_user_data(const void* _obj)
+{
+    return static_cast<const VartsUserPayload*>(_obj)->bytes.data();
+}
+
+size_t varts_user_size(const void* _obj)
+{
+    return static_cast<const VartsUserPayload*>(_obj)->bytes.size();
+}
+
+} // namespace
+
+TEST_CASE("memepp::varts DLL import — large payload is deep-copied", "[dll][varts]")
+{
+    /* 1000 bytes: above the default medium limit, so the nested string really
+     * lands in the reference-counted "large" tier.  A 200-byte payload would
+     * stay "medium", whose copy path deep-copies anyway and would prove
+     * nothing about the refcounted tiers. */
+    std::string bytes(1000, 'L');
+    auto str = mm_from(bytes);
+
+    /* Precondition: the payload uses a shared (large or user) storage tier. */
+    REQUIRE(MemeString_isSharedStorageTypes(memepp::to_pointer(str.native_handle())) == 1);
+
+    const MemeByte_t* src_data = MemeString_byteData(memepp::to_pointer(str.native_handle()));
+
+    memepp::variant var{ str };
+    memepp::varts src{ var, 1700000000LL, static_cast<int8_t>(9) };
+
+    /* --- import (const&) --- */
+    auto imported = memepp::import_from_dll<memepp::varts>(
+        src.native_handle(), MMVTS__OBJ_SIZE);
+    auto imported_str = imported.var().get_or<memepp::string>();
+
+    REQUIRE(imported_str == str);
+    REQUIRE(imported.timestamp() == 1700000000LL);
+    REQUIRE(imported.userdata() == 9);
+    /* Same value, different buffer: the bytes were copied, not shared. */
+    REQUIRE(MemeString_byteData(memepp::to_pointer(imported_str.native_handle())) != src_data);
+
+    /* --- import (&&) --- */
+    auto raw = memepp::export_into_dll<mmvtsstk_t>(std::move(src), MMVTS__OBJ_SIZE);
+    auto imported2 = memepp::import_from_dll<memepp::varts>(std::move(raw), MMVTS__OBJ_SIZE);
+    auto imported2_str = imported2.var().get_or<memepp::string>();
+
+    REQUIRE(imported2_str == str);
+    REQUIRE(MemeString_byteData(memepp::to_pointer(imported2_str.native_handle())) != src_data);
+    /* raw.var was released by the && import; uninit'ing it here would double
+     * release, so the raw struct is simply dropped. */
+}
+
+TEST_CASE("memepp::varts DLL import — user-tier payload becomes host-owned", "[dll][varts]")
+{
+    g_varts_user_destructs = 0;
+
+    /* Declared before every owner so it outlives the reference block that
+     * points back at it. */
+    VartsUserPayload payload;
+    payload.bytes.assign(200, 'U');
+
+    MemeStringStack_t handle;
+    REQUIRE(MemeStringStack_initTakeOverUserObject(
+                &handle, MEME_STRING__OBJECT_SIZE,
+                &payload, varts_user_destruct, varts_user_data, varts_user_size) == 0);
+
+    {
+        /* The const& constructor shares the refcounted user block, so both
+         * holders see the same bytes. */
+        memepp::string owned(handle);
+        REQUIRE(owned.storage_type() == memepp::string_storage_t::user);
+        REQUIRE(MemeString_byteData(memepp::to_pointer(owned.native_handle()))
+                == MemeString_byteData(memepp::to_pointer(handle)));
+
+        /* Drop the raw handle's reference; `owned` is the only owner left. */
+        MemeStringStack_unInit(&handle, MEME_STRING__OBJECT_SIZE);
+
+        memepp::variant var{ owned };
+        memepp::varts src{ var, 1700000000LL, static_cast<int8_t>(5) };
+
+        auto imported = memepp::import_from_dll<memepp::varts>(
+            src.native_handle(), MMVTS__OBJ_SIZE);
+        auto imported_str = imported.var().get_or<memepp::string>();
+
+        /* The imported copy must no longer touch the exporter's user object.
+         * If it did, both reading it and releasing it would call the exporting
+         * module's data_fn_/destruct_fn_ -- precisely the use-after-unload this
+         * ABI contract exists to prevent. */
+        REQUIRE(MemeString_storageType(memepp::to_pointer(imported_str.native_handle()))
+                != MemeString_StorageType_user);
+        REQUIRE(imported_str == owned);
+        REQUIRE(imported.timestamp() == 1700000000LL);
+        REQUIRE(imported.userdata() == 5);
+
+        /* Importing must not have destroyed the original user object. */
+        REQUIRE(g_varts_user_destructs == 0);
+    }
+
+    /* Every owner is gone: the user object is released exactly once. */
+    REQUIRE(g_varts_user_destructs == 1);
 }
