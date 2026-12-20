@@ -403,9 +403,21 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringStack_initByRune(
 			_out, _object_size, MemeRune_data(&_ch), MemeRune_size(&_ch), mmstr_strg_none);
 	}
 	else {
-		mmint_t total_len = _count * MemeRune_size(&_ch);
+		mmint_t rune_size = MemeRune_size(&_ch);
+		mmint_t total_len = 0;
+		mmint_t idx = 0;
 		mmvbstk_t vbuf;
 		int result = 0;
+		MemeByte_t* dst = NULL;
+
+		if (rune_size <= 0)
+			return MGEC__INVAL;
+
+		/* Check the product before multiplying to avoid signed overflow. */
+		if (_count > (mmint_t)(MMSTR__MAX_BYTE_SIZE / (size_t)rune_size))
+			return MGEC__2BIG;
+
+		total_len = _count * rune_size;
 
 		MemeVariableBufferStack_init(&vbuf, MMSTR__OBJ_SIZE);
 		result = (int)MemeVariableBuffer_resize((mmvb_ptr_t)&vbuf, total_len);
@@ -413,17 +425,16 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringStack_initByRune(
 			MemeVariableBufferStack_unInit(&vbuf, MMSTR__OBJ_SIZE);
 			return result;
 		}
-		
-		for (mmint_t idx = 0; idx < _count; ++idx) {
-			result = (int)MemeVariableBuffer_appendWithBytes((mmvb_ptr_t)&vbuf, MemeRune_data(&_ch), MemeRune_size(&_ch));
-			if (result) {
-				MemeVariableBufferStack_unInit(&vbuf, MMSTR__OBJ_SIZE);
-				return result;
-			}
+
+		/* resize() zero-fills the range; overwrite it with _count copies of
+		 * the rune instead of appending after the zero fill. */
+		dst = (MemeByte_t*)MemeVariableBuffer_dataWithNotConst((mmvb_ptr_t)&vbuf);
+		for (idx = 0; idx < _count; ++idx) {
+			memcpy(dst + idx * rune_size, MemeRune_data(&_ch), (size_t)rune_size);
 		}
 
 		result = MemeStringStack_initByU8bytesAndType(
-			_out, _object_size, MemeVariableBuffer_data((mmvb_ptr_t)&vbuf), total_len, mmstr_strg_none);
+			_out, _object_size, dst, total_len, mmstr_strg_none);
 		
 		MemeVariableBufferStack_unInit(&vbuf, MMSTR__OBJ_SIZE);
 

@@ -76,7 +76,100 @@ MU_TEST(test_string_init_by_rune)
     int rc = mmstrstk_init_by_rune(&s, 3, r);
     mu_assert(rc == 0, "mmstrstk_init_by_rune should succeed");
     mu_assert(MemeString_byteSize(AS_MMSTR_C(&s)) == 3, "byteSize should be 3 for 'AAA'");
+    mu_assert(memcmp(MemeString_byteData(AS_MMSTR_C(&s)), "AAA", 3) == 0,
+              "content should be 'AAA'");
     mmstrstk_uninit(&s);
+}
+
+/* R03: repeated-rune initialization must fill the result with the rune bytes,
+ * not with the zero fill left behind by resize(). */
+static void assert_repeated_rune_contents(
+    const mmbyte_t* _utf8, mmint_t _utf8_len, mmint_t _count)
+{
+    mmrune_t r = MemeRune_getInitObject();
+    mmstrstk_t s;
+    const mmint_t expected_len = _count * _utf8_len;
+    const mmbyte_t* data = NULL;
+    mmint_t i = 0;
+    int rune_rc = 0;
+    int init_rc = 0;
+    int size_ok = 0;
+    int content_ok = 0;
+
+    if (_utf8_len == 1)
+        rune_rc = MemeRune_initByByte(&r, (char)_utf8[0]);
+    else
+        rune_rc = MemeRune_initByUtf8Bytes(&r, _utf8, _utf8_len);
+    mu_assert(rune_rc == 0, "rune initialization should succeed");
+
+    memset(&s, 0, sizeof(s));
+    init_rc = mmstrstk_init_by_rune(&s, _count, r);
+    if (init_rc == 0) {
+        size_ok = (MemeString_byteSize(AS_MMSTR_C(&s)) == expected_len);
+        if (size_ok) {
+            content_ok = 1;
+            data = MemeString_byteData(AS_MMSTR_C(&s));
+            for (i = 0; i < _count; ++i) {
+                if (memcmp(data + i * _utf8_len, _utf8, (size_t)_utf8_len) != 0) {
+                    content_ok = 0;
+                    break;
+                }
+            }
+        }
+        mmstrstk_uninit(&s);
+    }
+
+    mu_assert(init_rc == 0, "mmstrstk_init_by_rune should succeed");
+    mu_assert(size_ok, "repeated rune byteSize should match count * rune size");
+    mu_assert(content_ok, "repeated rune byte content should match");
+}
+
+MU_TEST(test_string_init_by_rune_ascii_matrix)
+{
+    const mmbyte_t utf8[] = { 0x41 };   /* 'A' */
+    assert_repeated_rune_contents(utf8, 1, 0);
+    assert_repeated_rune_contents(utf8, 1, 1);
+    assert_repeated_rune_contents(utf8, 1, 2);
+    assert_repeated_rune_contents(utf8, 1, 3);
+    assert_repeated_rune_contents(utf8, 1, 1000);
+}
+
+MU_TEST(test_string_init_by_rune_cjk_matrix)
+{
+    const mmbyte_t utf8[] = { 0xE4, 0xB8, 0xAD };   /* U+4E2D */
+    assert_repeated_rune_contents(utf8, 3, 0);
+    assert_repeated_rune_contents(utf8, 3, 1);
+    assert_repeated_rune_contents(utf8, 3, 2);
+    assert_repeated_rune_contents(utf8, 3, 3);
+    assert_repeated_rune_contents(utf8, 3, 1000);
+}
+
+MU_TEST(test_string_init_by_rune_emoji_matrix)
+{
+    const mmbyte_t utf8[] = { 0xF0, 0x9F, 0x98, 0x80 };   /* U+1F600 */
+    assert_repeated_rune_contents(utf8, 4, 0);
+    assert_repeated_rune_contents(utf8, 4, 1);
+    assert_repeated_rune_contents(utf8, 4, 2);
+    assert_repeated_rune_contents(utf8, 4, 3);
+    assert_repeated_rune_contents(utf8, 4, 1000);
+}
+
+MU_TEST(test_string_init_by_rune_oversized_repeat)
+{
+    const mmbyte_t utf8[] = { 0xF0, 0x9F, 0x98, 0x80 };   /* U+1F600 */
+    mmrune_t r = MemeRune_getInitObject();
+    mmstrstk_t s;
+    int rune_rc = 0;
+    int rc = 0;
+
+    rune_rc = MemeRune_initByUtf8Bytes(&r, utf8, 4);
+    mu_assert(rune_rc == 0, "rune initialization should succeed");
+
+    memset(&s, 0, sizeof(s));
+    rc = mmstrstk_init_by_rune(&s, INTPTR_MAX, r);
+    mu_assert(rc == MGEC__2BIG,
+              "oversized repeat should fail with MGEC__2BIG without allocating");
+    /* _out is not modified on this failure; it stays untouched (no uninit). */
 }
 
 MU_TEST(test_string_init_by_u16)
@@ -443,6 +536,10 @@ MU_TEST_SUITE(test_meme_string_basics)
     MU_RUN_TEST(test_string_init_by_other);
     MU_RUN_TEST(test_string_init_by_other_null);
     MU_RUN_TEST(test_string_init_by_rune);
+    MU_RUN_TEST(test_string_init_by_rune_ascii_matrix);
+    MU_RUN_TEST(test_string_init_by_rune_cjk_matrix);
+    MU_RUN_TEST(test_string_init_by_rune_emoji_matrix);
+    MU_RUN_TEST(test_string_init_by_rune_oversized_repeat);
     MU_RUN_TEST(test_string_init_by_u16);
     MU_RUN_TEST(test_string_init_by_hex);
     MU_RUN_TEST(test_string_init_by_hex_with_sep);

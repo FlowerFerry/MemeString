@@ -296,10 +296,13 @@ MEME_STDCALL MemeStringStack_initByBuffer(
  *                          Must be a valid rune (@c MemeRune_isValid() != 0).
  *
  * @return  0 on success, @c MGEC__INVAL if @p _ch is not a valid Unicode rune,
- *          or a non-zero error code on allocation failure.
+ *          @c MGEC__2BIG if the repeated byte length would exceed the maximum
+ *          supported string length, or another non-zero error code on
+ *          allocation failure.
  *
- * @note On failure with @c MGEC__INVAL (invalid rune), @p _out is not modified
- *       and remains in an indeterminate state; do not call MemeStringStack_unInit() on it.
+ * @note On failure with @c MGEC__INVAL (invalid rune) or @c MGEC__2BIG
+ *       (oversized repeat), @p _out is not modified and remains in an
+ *       indeterminate state; do not call MemeStringStack_unInit() on it.
  * @note On allocation failure, @p _out is in an indeterminate state;
  *       do not call MemeStringStack_unInit() on it.
  *
