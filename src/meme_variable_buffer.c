@@ -345,11 +345,50 @@ MEME_STDCALL MemeVariableBuffer_prependWithByte(mmvb_ptr_t _s, MemeByte_t _byte)
 	return MemeVariableBuffer_prependWithBytes(_s, &_byte, 1);
 }
 
+/*
+ * If _buf points into _s's own byte range, copy _len bytes to a heap staging
+ * block so the caller can mutate _s safely (shifts or reallocation would
+ * invalidate _buf).  On success *_staged is the pointer to read from (_buf
+ * unchanged for non-aliasing sources, the staging block otherwise) and
+ * *_staging is the block to free (or NULL).  Returns 0 or MGEC__NOMEM;
+ * on failure nothing is allocated and _s is untouched.
+ */
+static MemeInteger_t
+__MemeVariableBuffer_stageIfAliased(
+	MemeString_Const_t _s, const MemeByte_t* _buf, MemeInteger_t _len,
+	const MemeByte_t** _staged, MemeByte_t** _staging)
+{
+	const MemeByte_t* own = MemeStringImpl_byteData(_s);
+	const MemeInteger_t own_size = MemeStringImpl_byteSize(_s);
+	MemeByte_t* block = NULL;
+
+	*_staging = NULL;
+	*_staged = _buf;
+
+	if (MG_SYM__UNLIKELY(_buf == NULL || _len <= 0))
+		return 0;
+	if (own == NULL || own_size <= 0)
+		return 0;
+	if (_buf < own || _buf >= own + own_size)
+		return 0;
+
+	block = (MemeByte_t*)mmmem_malloc((size_t)_len);
+	if (block == NULL)
+		return MGEC__NOMEM;
+	memcpy(block, _buf, (size_t)_len);
+	*_staging = block;
+	*_staged = block;
+	return 0;
+}
+
 MEME_EXTERN_C MEME_API MemeInteger_t
 MEME_STDCALL MemeVariableBuffer_prependWithBytes(
 	mmvb_ptr_t _s, const MemeByte_t* _buf, MemeInteger_t _len)
 {
 	MemeString_Const_t s = (MemeString_Const_t)_s;
+	const MemeByte_t* src = NULL;
+	MemeByte_t* staging = NULL;
+	MemeInteger_t result = 0;
 
 	assert(s && "MemeVariableBuffer_prependWithBytes");
 	assert(MemeStringImpl_isModifiableType(MMSTR__GET_IMPLTYPE(s)) == 1
@@ -363,37 +402,12 @@ MEME_STDCALL MemeVariableBuffer_prependWithBytes(
 	if (_len == 0)
 		return 0;
 
-	// Self-prepend: _buf aliases into _s's own storage. The tier dispatch below
-	// may reallocate (small->medium, medium growth), which would move the source
-	// out from under _buf. Build the result in a temporary instead:
-	// original content first, then _buf, so the first copy still reads valid
-	// data even after a move.
-	if (MemeVariableBuffer_data(_s) == _buf)
-	{
-		mmint_t result = 0;
-		mmvbstk_t vb;
-		MemeVariableBufferStack_init(&vb, MMSTR__OBJ_SIZE);
-		result = MemeVariableBuffer_reserve((mmvb_ptr_t)&vb,
-			MemeVariableBuffer_size(_s) + _len);
-		if (result) {
-			MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
-			return result;
-		}
-		result = MemeVariableBuffer_appendWithBytes(
-			(mmvb_ptr_t)&vb, MemeVariableBuffer_data(_s), MemeVariableBuffer_size(_s));
-		if (result) {
-			MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
-			return result;
-		}
-		result = MemeVariableBuffer_appendWithBytes((mmvb_ptr_t)&vb, _buf, _len);
-		if (result) {
-			MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
-			return result;
-		}
-		MemeVariableBuffer_swap((mmvb_ptr_t)&vb, _s);
-		MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
-		return 0;
-	}
+	/* Self-referential source slices (any pointer inside _s's own byte range)
+	 * are snapshotted first; prepend shifts/reallocates _s, so reading _buf
+	 * later would see moved or freed memory. */
+	result = __MemeVariableBuffer_stageIfAliased(s, _buf, _len, &src, &staging);
+	if (result)
+		return result;
 
 	switch (MMSTR__GET_IMPLTYPE(s))
 	{
@@ -401,32 +415,35 @@ MEME_STDCALL MemeVariableBuffer_prependWithBytes(
 	{
 		if (0 == MemeStringSmall_canBeAppendIt((const MemeStringSmall_t*)s, _len))
 		{
-			return MemeStringSmall_prependWithBytes((MemeStringSmall_t*)s, _buf, _len);
+			result = MemeStringSmall_prependWithBytes((MemeStringSmall_t*)s, src, _len);
 		}
 		else {
-			int result = MemeStringImpl_capacityExpansionSmallToMedium(
+			result = MemeStringImpl_capacityExpansionSmallToMedium(
 				(MemeStringStack_t*)s, MemeStringImpl_byteSize(s) + _len);
-			if (result)
-				return result;
-			return MemeStringMedium_prependWithBytes((MemeStringMedium_t*)s, _buf, _len);
+			if (result == 0)
+				result = MemeStringMedium_prependWithBytes((MemeStringMedium_t*)s, src, _len);
 		}
 	} break;
 	case MemeString_ImplType_medium:
 	{
-		return MemeStringMedium_prependWithBytes((MemeStringMedium_t*)s, _buf, _len);
-	};
+		result = MemeStringMedium_prependWithBytes((MemeStringMedium_t*)s, src, _len);
+	} break;
 	default: {
-		return (MGEC__OPNOTSUPP);
+		result = MGEC__OPNOTSUPP;
 	} break;
 	}
+
+	if (staging != NULL)
+		mmmem_free(staging);
+
+	return result;
 }
 
 MEME_EXTERN_C MEME_API MemeInteger_t
 MEME_STDCALL MemeVariableBuffer_prependWithOther(
 	mmvb_ptr_t _s, mmvb_cptr_t _other)
 {
-	mmstr_ptr_t  str   = (mmstr_ptr_t)_s;
-	mmstr_cptr_t other = (mmstr_cptr_t)_other;
+	mmstr_ptr_t str = (mmstr_ptr_t)_s;
 
 	assert(str != NULL && "MemeVariableBuffer_prependWithOther");
 	assert(_other != NULL && "MemeVariableBuffer_prependWithOther");
@@ -436,37 +453,10 @@ MEME_STDCALL MemeVariableBuffer_prependWithOther(
 	if (MG_SYM__UNLIKELY(MemeVariableBuffer_size(_other) == 0))
 		return 0;
 
-	// Prepend to self is self-doubling: original content then a copy of it.
-	// _s may be reallocated along the way, so stage the original bytes first.
-	if (str == other)
-	{
-		mmint_t result = 0;
-		mmvbstk_t vb;
-		MemeVariableBufferStack_init(&vb, MMSTR__OBJ_SIZE);
-		result = MemeVariableBuffer_reserve((mmvb_ptr_t)&vb,
-			MemeVariableBuffer_size(_s) + MemeVariableBuffer_size(_other));
-		if (result) {
-			MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
-			return result;
-		}
-		result = MemeVariableBuffer_appendWithBytes(
-			(mmvb_ptr_t)&vb, MemeVariableBuffer_data(_s), MemeVariableBuffer_size(_s));
-		if (result) {
-			MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
-			return result;
-		}
-		result = MemeVariableBuffer_appendWithBytes(
-			(mmvb_ptr_t)&vb, MemeVariableBuffer_data(_s), MemeVariableBuffer_size(_s));
-		if (result) {
-			MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
-			return result;
-		}
-		MemeVariableBuffer_swap((mmvb_ptr_t)&vb, _s);
-		MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
-		return 0;
-	}
-
-	return MemeVariableBuffer_prependWithBytes(_s, MemeVariableBuffer_data(_other), MemeVariableBuffer_size(_other));
+	/* Self-object prepend (str == _other) is handled by prependWithBytes:
+	 * the overlapping source range is staged before any mutation. */
+	return MemeVariableBuffer_prependWithBytes(
+		_s, MemeVariableBuffer_data(_other), MemeVariableBuffer_size(_other));
 }
 
 MEME_EXTERN_C MEME_API MemeInteger_t
@@ -490,6 +480,9 @@ MEME_STDCALL MemeVariableBuffer_appendWithBytes(
 	MemeVariableBuffer_t _s, const MemeByte_t* _buf, MemeInteger_t _len)
 {
 	MemeString_Const_t s = (MemeString_Const_t)_s;
+	const MemeByte_t* src = NULL;
+	MemeByte_t* staging = NULL;
+	MemeInteger_t result = 0;
 
 	assert(s && "MemeVariableBuffer_appendWithBytes");
 	assert(MemeStringImpl_isModifiableType(MMSTR__GET_IMPLTYPE(s)) == 1
@@ -500,60 +493,40 @@ MEME_STDCALL MemeVariableBuffer_appendWithBytes(
 	else if (_len < 0)
 		_len = strlen((const char*)_buf);
 
-	if (MemeVariableBuffer_data(_s) == _buf) 
-	{
-		mmint_t result = 0;
-		mmvbstk_t vb;
-		MemeVariableBufferStack_init(&vb, MMSTR__OBJ_SIZE);
-		result = MemeVariableBuffer_reserve((mmvb_ptr_t)&vb,
-			MemeVariableBuffer_size(_s) + _len);
-		if (result)
-			return result;
-		result = MemeVariableBuffer_appendWithBytes(
-			(mmvb_ptr_t)&vb, MemeVariableBuffer_data(_s), MemeVariableBuffer_size(_s));
-		if (result) {
-			MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
-			return result;
-		}
+	/* Self-referential source slices (any pointer inside _s's own byte range)
+	 * are snapshotted first so growth/reallocation cannot invalidate _buf. */
+	result = __MemeVariableBuffer_stageIfAliased(s, _buf, _len, &src, &staging);
+	if (result)
+		return result;
 
-		result = MemeVariableBuffer_appendWithBytes((mmvb_ptr_t)&vb, _buf, _len);
-		if (result) {
-			MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
-			return result;
-		}
-
-		MemeVariableBuffer_swap((mmvb_ptr_t)&vb, _s);
-		MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
-		return 0;
-	}
-	
 	switch (MMSTR__GET_IMPLTYPE(s))
 	{
 	case MemeString_ImplType_small:
 	{
-		//int result = 0;
 		if (0 == MemeStringSmall_canBeAppendIt((const MemeStringSmall_t*)s, _len))
 		{
-			return MemeStringSmall_appendWithBytes((MemeStringSmall_t*)s, _buf, _len);
+			result = MemeStringSmall_appendWithBytes((MemeStringSmall_t*)s, src, _len);
 		}
 		else {
-			int result = MemeStringImpl_capacityExpansionSmallToMedium(
+			result = MemeStringImpl_capacityExpansionSmallToMedium(
 				(MemeStringStack_t*)s, MemeStringImpl_byteSize(s) + _len);
-			if (result)
-				return result;
-			return MemeStringMedium_appendWithBytes((MemeStringMedium_t*)s, _buf, _len);
+			if (result == 0)
+				result = MemeStringMedium_appendWithBytes((MemeStringMedium_t*)s, src, _len);
 		}
 	} break;
 	case MemeString_ImplType_medium:
 	{
-		return MemeStringMedium_appendWithBytes((MemeStringMedium_t*)s, _buf, _len);
-	};
+		result = MemeStringMedium_appendWithBytes((MemeStringMedium_t*)s, src, _len);
+	} break;
 	default: {
-		return (MGEC__OPNOTSUPP);
+		result = MGEC__OPNOTSUPP;
 	} break;
 	}
 
-	//return 0;
+	if (staging != NULL)
+		mmmem_free(staging);
+
+	return result;
 }
 
 MEME_EXTERN_C MEME_API MemeInteger_t
@@ -600,71 +573,20 @@ MEME_EXTERN_C MEME_API MemeInteger_t
 MEME_STDCALL MemeVariableBuffer_appendWithOther(
 	MemeVariableBuffer_t _s, MemeVariableBuffer_Const_t _other)
 {
-	mmstr_ptr_t  str   = (mmstr_ptr_t)_s;
-    mmstr_cptr_t other = (mmstr_cptr_t)_other;
+	mmstr_ptr_t str = (mmstr_ptr_t)_s;
 
 	assert(str != NULL && "MemeVariableBuffer_appendWithOther");
 	assert(_other != NULL && "MemeVariableBuffer_appendWithOther");
 	assert(MemeStringImpl_isModifiableType(MMSTR__GET_IMPLTYPE(str)) == 1
 		&& "MemeVariableBuffer_appendWithOther");
 
-	if (str == other) {
-		mmint_t result = 0;
-		mmvbstk_t vb;
-		MemeVariableBufferStack_init(&vb, MMSTR__OBJ_SIZE);
-		result = MemeVariableBuffer_reserve((mmvb_ptr_t)&vb, 
-			MemeVariableBuffer_size(_s) + MemeVariableBuffer_size(_other));
-        if (result)
-            return result;
-        result = MemeVariableBuffer_appendWithBytes(
-			(mmvb_ptr_t)&vb, MemeVariableBuffer_data(_s), MemeVariableBuffer_size(_s));
-        if (result) {
-            MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
-            return result;
-        }
-		
-		result = MemeVariableBuffer_appendWithBytes(
-			(mmvb_ptr_t)&vb, MemeVariableBuffer_data(_other), MemeVariableBuffer_size(_other));
-		if (result) {
-			MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
-			return result;
-		}
-
-		MemeVariableBuffer_swap((mmvb_ptr_t)&vb, _s);
-		MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
+	if (MG_SYM__UNLIKELY(MemeVariableBuffer_size(_other) == 0))
 		return 0;
-	}
-	
-	switch (MMSTR__GET_IMPLTYPE(str))
-	{
-	case MemeString_ImplType_small:
-	{
-		if (0 == MemeStringSmall_canBeAppendIt(
-			(const MemeStringSmall_t*)str, MemeVariableBuffer_size(_other)))
-		{
-			return MemeStringSmall_appendWithBytes(
-				(MemeStringSmall_t*)str, MemeVariableBuffer_data(_other), MemeVariableBuffer_size(_other));
-		}
-		else {
-			int result = MemeStringImpl_capacityExpansionSmallToMedium(
-				(MemeStringStack_t*)str, MemeStringImpl_byteSize(str) + MemeVariableBuffer_size(_other));
-			if (result)
-				return result;
-			return MemeStringMedium_appendWithBytes(
-				(MemeStringMedium_t*)str, MemeVariableBuffer_data(_other), MemeVariableBuffer_size(_other));
-		}
-	} break;
-	case MemeString_ImplType_medium:
-	{
-		return MemeStringMedium_appendWithBytes(
-			(MemeStringMedium_t*)str, MemeVariableBuffer_data(_other), MemeVariableBuffer_size(_other));
-	} break;
-	default: {
-		return (MGEC__OPNOTSUPP);
-	} break;
-	}
 
-	//return 0;
+	/* Self-object append (str == _other) is handled by appendWithBytes:
+	 * the overlapping source range is staged before any mutation. */
+	return MemeVariableBuffer_appendWithBytes(
+		_s, MemeVariableBuffer_data(_other), MemeVariableBuffer_size(_other));
 }
 
 MEME_EXTERN_C MEME_API MemeInteger_t
@@ -672,6 +594,7 @@ MEME_STDCALL MemeVariableBuffer_insertWithBytes(
 	MemeVariableBuffer_t _s, MemeInteger_t _pos, const MemeByte_t* _buf, MemeInteger_t _len)
 {
     MemeString_Const_t s = (MemeString_Const_t)_s;
+    const MemeByte_t* src = NULL;
     MemeByte_t* staging = NULL;
     MemeInteger_t result;
 
@@ -686,21 +609,12 @@ MEME_STDCALL MemeVariableBuffer_insertWithBytes(
 	if (_pos < 0 || _pos > MemeStringImpl_byteSize(s))
 		return (MGEC__INVAL);
 
-    /* Self-alias: inserting the buffer's own bytes.  The insert may promote
-       small->medium or realloc the medium storage, which would invalidate
-       _buf before it is read.  Copy the source first. */
-    {
-        const MemeByte_t* own = MemeStringImpl_byteData(s);
-        const MemeInteger_t own_size = MemeStringImpl_byteSize(s);
-        if (own != NULL && own_size > 0 && _buf >= own && _buf < own + own_size)
-        {
-            staging = (MemeByte_t*)mmmem_malloc((size_t)_len);
-            if (staging == NULL)
-                return (MGEC__NOMEM);
-            memcpy(staging, _buf, (size_t)_len);
-            _buf = staging;
-        }
-    }
+    /* Self-alias: the source pointer lies inside _s's own byte range.  The
+       insert may promote small->medium or realloc the medium storage, which
+       would invalidate _buf before it is read; stage a snapshot first. */
+    result = __MemeVariableBuffer_stageIfAliased(s, _buf, _len, &src, &staging);
+    if (result)
+        return result;
 
     switch (MMSTR__GET_IMPLTYPE(s))
     {
@@ -708,18 +622,18 @@ MEME_STDCALL MemeVariableBuffer_insertWithBytes(
     {
         if (0 == MemeStringSmall_canBeAppendIt((const MemeStringSmall_t*)s, _len))
         {
-            result = MemeStringSmall_insertWithBytes((MemeStringSmall_t*)s, _pos, _buf, _len);
+            result = MemeStringSmall_insertWithBytes((MemeStringSmall_t*)s, _pos, src, _len);
         }
         else {
             result = MemeStringImpl_capacityExpansionSmallToMedium(
                 (MemeStringStack_t*)s, MemeStringImpl_byteSize(s) + _len);
             if (result == 0)
-                result = MemeStringMedium_insertWithBytes((MemeStringMedium_t*)s, _pos, _buf, _len);
+                result = MemeStringMedium_insertWithBytes((MemeStringMedium_t*)s, _pos, src, _len);
         }
     } break;
     case MemeString_ImplType_medium:
     {
-        result = MemeStringMedium_insertWithBytes((MemeStringMedium_t*)s, _pos, _buf, _len);
+        result = MemeStringMedium_insertWithBytes((MemeStringMedium_t*)s, _pos, src, _len);
     } break;
     default: {
         result = MGEC__OPNOTSUPP;

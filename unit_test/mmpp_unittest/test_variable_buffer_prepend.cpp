@@ -7,9 +7,12 @@
 #include <memepp/buffer.hpp>
 #include <memepp/buffer_view.hpp>
 #include <memepp/buffer_span.hpp>
+#include <memepp/errc.hpp>
+#include <meme/string.h>
 #include <megopp/endian/net.h>
 
 #include <cstring>
+#include <string>
 
 // ============================================================================
 // variable_buffer: prepend(const_pointer, size_type)
@@ -401,4 +404,132 @@ TEST_CASE("variable_buffer prepend self doubles medium buffer", "[variable_buffe
         REQUIRE(buf.at(i) == static_cast<uint8_t>(i + 1));
         REQUIRE(buf.at(i + originalSize) == static_cast<uint8_t>(i + 1));
     }
+}
+
+// ============================================================================
+// R05: self-referential source slices for prepend
+// ============================================================================
+//
+// Passing a pointer into the buffer's own storage (b.data() + offset) must
+// behave as if the source bytes were copied first: prepend yields
+// [slice][original].  The old code only matched _buf == b.data() and then
+// appended the original before the slice (wrong order for partial prepends),
+// and interior slices broke when small-buffer shifting or reallocation moved
+// the source bytes.
+
+namespace {
+
+std::string r05_pattern(size_t _size, char _first = 'a')
+{
+    std::string s;
+    for (size_t i = 0; i < _size; ++i)
+        s.push_back(static_cast<char>(_first + (i % 26)));
+    return s;
+}
+
+memepp::variable_buffer r05_make_buffer(const std::string& _content)
+{
+    memepp::variable_buffer buf;
+    buf.append(reinterpret_cast<const mmbyte_t*>(_content.data()),
+               static_cast<memepp::variable_buffer::size_type>(_content.size()));
+    return buf;
+}
+
+void r05_require_bytes(const memepp::variable_buffer& _buf, const std::string& _expected)
+{
+    REQUIRE(_buf.size() == static_cast<memepp::variable_buffer::size_type>(_expected.size()));
+    REQUIRE(std::memcmp(_buf.data(), _expected.data(), _expected.size()) == 0);
+}
+
+} // namespace
+
+TEST_CASE("variable_buffer prepend first two own bytes (R05)",
+          "[variable_buffer][prepend]")
+{
+    memepp::variable_buffer buf = r05_make_buffer("abcdef");
+    REQUIRE(buf.storage_type() == memepp::buffer_storage_t::small);
+
+    buf.prepend(buf.data(), 2);
+    r05_require_bytes(buf, "ababcdef");
+}
+
+TEST_CASE("variable_buffer prepend middle two own bytes (R05)",
+          "[variable_buffer][prepend]")
+{
+    memepp::variable_buffer buf = r05_make_buffer("abcdef");
+    REQUIRE(buf.storage_type() == memepp::buffer_storage_t::small);
+
+    buf.prepend(buf.data() + 2, 2);
+    r05_require_bytes(buf, "cdabcdef");
+}
+
+TEST_CASE("variable_buffer prepend whole self stays doubling (R05)",
+          "[variable_buffer][prepend]")
+{
+    memepp::variable_buffer buf = r05_make_buffer("abcdef");
+
+    buf.prepend(buf.data(), buf.size());
+    r05_require_bytes(buf, "abcdefabcdef");
+}
+
+TEST_CASE("variable_buffer prepend first two own bytes at small limit forces growth (R05)",
+          "[variable_buffer][prepend]")
+{
+    const mmint_t limit = MemeStringOption_getStorageSmallLimit();
+    REQUIRE(limit > 2);
+    const std::string base = r05_pattern(static_cast<size_t>(limit - 1));
+    memepp::variable_buffer buf = r05_make_buffer(base);
+    REQUIRE(buf.storage_type() == memepp::buffer_storage_t::small);
+
+    buf.prepend(buf.data(), 2);
+    REQUIRE(buf.storage_type() == memepp::buffer_storage_t::medium);
+    r05_require_bytes(buf, base.substr(0, 2) + base);
+}
+
+TEST_CASE("variable_buffer prepend middle two own bytes at small limit forces growth (R05)",
+          "[variable_buffer][prepend]")
+{
+    const mmint_t limit = MemeStringOption_getStorageSmallLimit();
+    REQUIRE(limit > 2);
+    const std::string base = r05_pattern(static_cast<size_t>(limit - 1));
+    memepp::variable_buffer buf = r05_make_buffer(base);
+    REQUIRE(buf.storage_type() == memepp::buffer_storage_t::small);
+
+    buf.prepend(buf.data() + 2, 2);
+    REQUIRE(buf.storage_type() == memepp::buffer_storage_t::medium);
+    r05_require_bytes(buf, base.substr(2, 2) + base);
+}
+
+TEST_CASE("variable_buffer prepend first two own bytes in medium storage (R05)",
+          "[variable_buffer][prepend]")
+{
+    const mmint_t limit = MemeStringOption_getStorageSmallLimit();
+    const std::string base = r05_pattern(static_cast<size_t>(limit + 9), 'A');
+    memepp::variable_buffer buf = r05_make_buffer(base);
+    REQUIRE(buf.storage_type() == memepp::buffer_storage_t::medium);
+
+    buf.prepend(buf.data(), 2);
+    r05_require_bytes(buf, base.substr(0, 2) + base);
+}
+
+TEST_CASE("variable_buffer prepend middle two own bytes in medium storage (R05)",
+          "[variable_buffer][prepend]")
+{
+    const mmint_t limit = MemeStringOption_getStorageSmallLimit();
+    const std::string base = r05_pattern(static_cast<size_t>(limit + 9), 'A');
+    memepp::variable_buffer buf = r05_make_buffer(base);
+    REQUIRE(buf.storage_type() == memepp::buffer_storage_t::medium);
+
+    buf.prepend(buf.data() + 2, 2);
+    r05_require_bytes(buf, base.substr(2, 2) + base);
+}
+
+TEST_CASE("variable_buffer insert middle own bytes stages the source (R05)",
+          "[variable_buffer][prepend]")
+{
+    memepp::variable_buffer buf = r05_make_buffer("abcdef");
+    REQUIRE(buf.storage_type() == memepp::buffer_storage_t::small);
+
+    buf.insert(buf.cbegin(), buf.data() + 2, 2);
+    r05_require_bytes(buf, "cdabcdef");
 }

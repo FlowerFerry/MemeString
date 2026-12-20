@@ -6,8 +6,11 @@
 #include <memepp/buffer.hpp>
 #include <memepp/buffer_view.hpp>
 #include <memepp/buffer_span.hpp>
+#include <memepp/errc.hpp>
+#include <meme/string.h>
 
 #include <cstring>
+#include <string>
 
 // ============================================================================
 // variable_buffer: append(const variable_buffer&)
@@ -451,4 +454,58 @@ TEST_CASE("variable_buffer insert size_type at end", "[variable_buffer][insert]"
     REQUIRE(buf.size() == 4);
     REQUIRE(buf.at(2) == 3);
     REQUIRE(buf.at(3) == 4);
+}
+
+// ============================================================================
+// R05: self-referential source slices for append
+// ============================================================================
+
+namespace {
+
+std::string r05a_pattern(size_t _size)
+{
+    std::string s;
+    for (size_t i = 0; i < _size; ++i)
+        s.push_back(static_cast<char>('a' + (i % 26)));
+    return s;
+}
+
+memepp::variable_buffer r05a_make_buffer(const std::string& _content)
+{
+    memepp::variable_buffer buf;
+    buf.append(reinterpret_cast<const mmbyte_t*>(_content.data()),
+               static_cast<memepp::variable_buffer::size_type>(_content.size()));
+    return buf;
+}
+
+void r05a_require_bytes(const memepp::variable_buffer& _buf, const std::string& _expected)
+{
+    REQUIRE(_buf.size() == static_cast<memepp::variable_buffer::size_type>(_expected.size()));
+    REQUIRE(std::memcmp(_buf.data(), _expected.data(), _expected.size()) == 0);
+}
+
+} // namespace
+
+TEST_CASE("variable_buffer append middle two own bytes (R05)",
+          "[variable_buffer][append]")
+{
+    memepp::variable_buffer buf = r05a_make_buffer("abcdef");
+    REQUIRE(buf.storage_type() == memepp::buffer_storage_t::small);
+
+    buf.append(buf.data() + 2, 2);
+    r05a_require_bytes(buf, "abcdefcd");
+}
+
+TEST_CASE("variable_buffer append middle two own bytes at small limit forces growth (R05)",
+          "[variable_buffer][append]")
+{
+    const mmint_t limit = MemeStringOption_getStorageSmallLimit();
+    REQUIRE(limit > 2);
+    const std::string base = r05a_pattern(static_cast<size_t>(limit - 1));
+    memepp::variable_buffer buf = r05a_make_buffer(base);
+    REQUIRE(buf.storage_type() == memepp::buffer_storage_t::small);
+
+    buf.append(buf.data() + 2, 2);
+    REQUIRE(buf.storage_type() == memepp::buffer_storage_t::medium);
+    r05a_require_bytes(buf, base + base.substr(2, 2));
 }
