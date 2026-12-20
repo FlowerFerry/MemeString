@@ -52,8 +52,19 @@ inline namespace MMPP_NAMESPACE {
 		~buffer_view();
 
 		buffer_view& operator=(const buffer& _other) MEGOPP__NOEXCEPT;
+		buffer_view& operator=(buffer&& _other);
 		buffer_view& operator=(const string& _other) MEGOPP__NOEXCEPT;
+		buffer_view& operator=(string&& _other);
 		buffer_view& operator=(const variable_buffer& _other) MEGOPP__NOEXCEPT;
+		/*
+		 * Matches the deleted buffer_view(variable_buffer&&) constructor:
+		 * assigning a variable_buffer rvalue is ill-formed.  Keep the
+		 * variable_buffer alive and assign it as an lvalue, or build a
+		 * string/buffer first.  Compatibility note: code such as
+		 * `bv = variable_buffer{...}` or `bv = std::move(vb)` no longer
+		 * compiles.
+		 */
+		buffer_view& operator=(variable_buffer&& _other) = delete;
 		buffer_view& operator=(const string_view& _other) MEGOPP__NOEXCEPT;
 		buffer_view& operator=(const buffer_view& _other) MEGOPP__NOEXCEPT;
 		buffer_view& operator=(buffer_view&& _other) MEGOPP__NOEXCEPT;

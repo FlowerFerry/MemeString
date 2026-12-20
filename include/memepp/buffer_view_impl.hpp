@@ -11,6 +11,8 @@
 #include "memepp/variable_buffer_def.hpp"
 #include <memepp/errc.hpp>
 
+#include <utility>
+
 namespace memepp {
 inline namespace MMPP_NAMESPACE {
 	
@@ -44,32 +46,87 @@ inline namespace MMPP_NAMESPACE {
         MemeBufferViewUnsafeStack_initByOther(&data_, MMS__OBJECT_SIZE, &_other.native_handle());
 	}
 	
+	/*
+	 * Promote a source payload into a shared large node and attach _out to it.
+	 * On failure _out is reset to an initialized empty handle and the error is
+	 * returned (callers set errc and, with exceptions enabled, throw).
+	 */
+	inline mgec_t __buffer_view_promote_large(
+		mmbufstk_t* _out, const MemeByte_t* _data, MemeInteger_t _size)
+	{
+		mmbufstk_t large;
+		mgec_t ec = static_cast<mgec_t>(MemeBufferStack_initByU8bytesAndType(
+			&large, MMS__OBJECT_SIZE, _data, _size,
+			static_cast<MemeBuffer_Storage_t>(MemeBuffer_StorageType_large)));
+		if (ec)
+		{
+			MemeBufferStack_init(_out, MMS__OBJECT_SIZE);
+			return ec;
+		}
+
+		ec = static_cast<mgec_t>(
+			MemeBufferStack_initByOther(_out, MMS__OBJECT_SIZE, &large));
+		MemeBufferStack_unInit(&large, MMS__OBJECT_SIZE);
+		if (ec)
+		{
+			MemeBufferStack_init(_out, MMS__OBJECT_SIZE);
+			return ec;
+		}
+		return 0;
+	}
+
 	MEMEPP__IMPL_INLINE buffer_view::buffer_view(buffer&& _other)
 	{
 		auto other = to_pointer(_other.native_handle());
+		*errc() = 0;
+		MemeBufferStack_init(&data_, MMS__OBJECT_SIZE);
+
+		mgec_t ec = 0;
 		if (MemeBuffer_isSharedStorageTypes(other) == 1)
 		{
-			MemeBufferStack_initByOther(&data_, MMS__OBJECT_SIZE, &_other.native_handle());
+			ec = static_cast<mgec_t>(MemeBufferStack_initByOther(
+				&data_, MMS__OBJECT_SIZE, &_other.native_handle()));
 		}
 		else {
+			ec = __buffer_view_promote_large(
+				&data_, MemeBuffer_data(other), MemeBuffer_size(other));
+		}
+
+		if (ec)
+		{
+			*errc() = ec;
 			MemeBufferStack_init(&data_, MMS__OBJECT_SIZE);
-			memepp::buffer b{ _other.data(), _other.size(), buffer_storage_t::large };
-			*this = memepp::buffer_view{ b };
+#if !MMOPT__EXCEPTION_DISABLED
+			throw_errc(ec);
+#endif
 		}
 	}
 	
 	MEMEPP__IMPL_INLINE buffer_view::buffer_view(string&& _other)
 	{
-        auto other = to_pointer(_other.native_handle());
-        if (MemeString_isSharedStorageTypes(other) == 1)
-        {
-            MemeBufferStack_initByString(&data_, MMS__OBJECT_SIZE, other);
-        }
-        else {
-            MemeBufferStack_init(&data_, MMS__OBJECT_SIZE);
-            memepp::string s{ _other.data(), _other.size(), string_storage_t::large };
-            *this = memepp::buffer_view{ s };
-        }
+		auto other = to_pointer(_other.native_handle());
+		*errc() = 0;
+		MemeBufferStack_init(&data_, MMS__OBJECT_SIZE);
+
+		mgec_t ec = 0;
+		if (MemeString_isSharedStorageTypes(other) == 1)
+		{
+			ec = static_cast<mgec_t>(
+				MemeBufferStack_initByString(&data_, MMS__OBJECT_SIZE, other));
+		}
+		else {
+			ec = __buffer_view_promote_large(
+				&data_, MemeString_byteData(other), MemeString_byteSize(other));
+		}
+
+		if (ec)
+		{
+			*errc() = ec;
+			MemeBufferStack_init(&data_, MMS__OBJECT_SIZE);
+#if !MMOPT__EXCEPTION_DISABLED
+			throw_errc(ec);
+#endif
+		}
 	}
 	
 	//MEMEPP__IMPL_INLINE buffer_view::buffer_view(variable_buffer&& _other) MEGOPP__NOEXCEPT
@@ -103,11 +160,33 @@ inline namespace MMPP_NAMESPACE {
         MemeBufferViewUnsafeStack_assignByOther(&data_, MMS__OBJECT_SIZE, &_other.native_handle());
         return *this;
 	}
+
+	MEMEPP__IMPL_INLINE buffer_view& buffer_view::operator=(buffer&& _other)
+	{
+		buffer_view tmp{ std::move(_other) };
+#if MMOPT__EXCEPTION_DISABLED
+		if (*errc() != 0)
+			return *this;      /* promotion failed: keep the current value */
+#endif
+		*this = std::move(tmp);
+		return *this;
+	}
 	
 	MEMEPP__IMPL_INLINE buffer_view& buffer_view::operator=(const string& _other) MEGOPP__NOEXCEPT
 	{
         MemeBufferViewUnsafeStack_assignByString(&data_, MMS__OBJECT_SIZE, &_other.native_handle());
         return *this;
+	}
+
+	MEMEPP__IMPL_INLINE buffer_view& buffer_view::operator=(string&& _other)
+	{
+		buffer_view tmp{ std::move(_other) };
+#if MMOPT__EXCEPTION_DISABLED
+		if (*errc() != 0)
+			return *this;      /* promotion failed: keep the current value */
+#endif
+		*this = std::move(tmp);
+		return *this;
 	}
 	
 	MEMEPP__IMPL_INLINE buffer_view& buffer_view::operator=(const variable_buffer& _other) MEGOPP__NOEXCEPT

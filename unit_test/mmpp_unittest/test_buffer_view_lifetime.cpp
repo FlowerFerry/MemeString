@@ -5,6 +5,13 @@
 #include <memepp/buffer.hpp>
 #include <memepp/string.hpp>
 
+#include <meme/string.h>
+#include <cstdint>
+#include <cstring>
+#include <string>
+#include <type_traits>
+#include <utility>
+
 // Alias / lifetime semantics
 // ============================================================================
 
@@ -202,6 +209,274 @@ TEST_CASE("buffer_view empty view iterator arithmetic",
         ++n;
     }
     REQUIRE(n == 0);
+}
+
+// ============================================================================
+// R02: rvalue assignment must not borrow the temporary source
+// ============================================================================
+//
+// Constructing a buffer_view from an rvalue goes through buffer_view(string&&)
+// / buffer_view(buffer&&), which promotes a non-shared source into shared
+// (large) storage.  Assigning an rvalue used to bind to operator=(const T&)
+// instead (no && overload exists), and MemeBufferViewUnsafeStack_assignByOther
+// turns a small/medium source into a pure view_unsafe over its bytes.  The
+// temporary dies at the end of the statement, so the view dangles.
+//
+// The rvalue constructors are guarded; rvalue assignment from variable_buffer
+// is still accepted through operator=(const variable_buffer&), even though
+// buffer_view(variable_buffer&&) is deleted.
+
+namespace {
+
+struct BufferViewUserPayload
+{
+    std::string bytes;
+    bool destroyed = false;
+};
+
+void buffer_view_user_destruct(void* _object)
+{
+    static_cast<BufferViewUserPayload*>(_object)->destroyed = true;
+}
+
+const char* buffer_view_user_data(const void* _object)
+{
+    return static_cast<const BufferViewUserPayload*>(_object)->bytes.data();
+}
+
+size_t buffer_view_user_size(const void* _object)
+{
+    return static_cast<const BufferViewUserPayload*>(_object)->bytes.size();
+}
+
+memepp::buffer_view make_small_string_assigned_view()
+{
+    memepp::buffer_view bv;
+    bv = memepp::string("abc");        /* temporary dies at the ';' */
+    return bv;
+}
+
+memepp::buffer_view make_medium_string_assigned_view()
+{
+    const std::string body(40, 'm');
+    memepp::buffer_view bv;
+    bv = memepp::string(body.data(), static_cast<memepp::string::size_type>(body.size()));
+    return bv;
+}
+
+memepp::buffer_view make_large_string_assigned_view()
+{
+    const std::string body(100, 'q');
+    memepp::buffer_view bv;
+    bv = memepp::string(body.data(), static_cast<memepp::string::size_type>(body.size()),
+                        memepp::string_storage_t::large);
+    return bv;
+}
+
+memepp::buffer_view make_user_string_assigned_view(BufferViewUserPayload& _payload)
+{
+    mmstrstk_t raw;
+    mmstrstk_init_by_user(&raw, &_payload,
+                          buffer_view_user_destruct, buffer_view_user_data,
+                          buffer_view_user_size);
+    memepp::string user(raw);
+    mmstrstk_uninit(&raw);
+
+    memepp::buffer_view bv;
+    bv = std::move(user);
+    return bv;
+}
+
+memepp::buffer_view make_small_buffer_assigned_view()
+{
+    const uint8_t raw[] = { 'x', 'y', 'z' };
+    memepp::buffer_view bv;
+    bv = memepp::buffer(raw, 3, memepp::buffer_storage_t::small);
+    return bv;
+}
+
+memepp::buffer_view make_medium_buffer_assigned_view()
+{
+    const std::string body(40, 'b');
+    memepp::buffer_view bv;
+    bv = memepp::buffer(reinterpret_cast<const uint8_t*>(body.data()), 40,
+                        memepp::buffer_storage_t::medium);
+    return bv;
+}
+
+memepp::buffer_view make_small_string_constructed_view()
+{
+    return memepp::buffer_view(memepp::string("abc"));
+}
+
+memepp::buffer_view make_medium_string_constructed_view()
+{
+    const std::string body(40, 'm');
+    return memepp::buffer_view(
+        memepp::string(body.data(), static_cast<memepp::string::size_type>(body.size())));
+}
+
+memepp::buffer_view make_small_buffer_constructed_view()
+{
+    const uint8_t raw[] = { 'x', 'y', 'z' };
+    return memepp::buffer_view(memepp::buffer(raw, 3, memepp::buffer_storage_t::small));
+}
+
+} // namespace
+
+TEST_CASE("buffer_view rvalue assignment from a small string must not dangle (R02)",
+          "[buffer_view][lifetime]")
+{
+    memepp::buffer_view bv = make_small_string_assigned_view();
+
+    REQUIRE(bv.size() == 3);
+    REQUIRE(bv.storage_type() == memepp::buffer_storage_t::large);
+    REQUIRE(std::memcmp(bv.data(), "abc", 3) == 0);
+}
+
+TEST_CASE("buffer_view rvalue assignment from a medium string must not dangle (R02)",
+          "[buffer_view][lifetime]")
+{
+    memepp::buffer_view bv = make_medium_string_assigned_view();
+    const std::string expected(40, 'm');
+
+    REQUIRE(bv.size() == 40);
+    REQUIRE(bv.storage_type() == memepp::buffer_storage_t::large);
+    REQUIRE(std::memcmp(bv.data(), expected.data(), expected.size()) == 0);
+}
+
+TEST_CASE("buffer_view rvalue assignment from a large string shares the block (R02)",
+          "[buffer_view][lifetime]")
+{
+    const std::string body(100, 'q');
+    memepp::string src(body.data(),
+                       static_cast<memepp::string::size_type>(body.size()),
+                       memepp::string_storage_t::large);
+    const void* source_data = static_cast<const void*>(src.data());
+    {
+        memepp::buffer_view named;
+        named = std::move(src);
+        REQUIRE(named.storage_type() == memepp::buffer_storage_t::large);
+        REQUIRE(static_cast<const void*>(named.data()) == source_data);
+    }
+
+    memepp::buffer_view bv = make_large_string_assigned_view();
+    REQUIRE(bv.size() == 100);
+    REQUIRE(bv.storage_type() == memepp::buffer_storage_t::large);
+    REQUIRE(bv.data()[0] == 'q');
+    REQUIRE(bv.data()[99] == 'q');
+}
+
+TEST_CASE("buffer_view rvalue assignment from a user string shares the block (R02)",
+          "[buffer_view][lifetime]")
+{
+    BufferViewUserPayload payload;
+    payload.bytes.assign(40, 'U');
+
+    memepp::buffer_view bv = make_user_string_assigned_view(payload);
+    REQUIRE(bv.size() == 40);
+    REQUIRE(bv.storage_type() == memepp::buffer_storage_t::user);
+    REQUIRE(bv.data()[0] == 'U');
+    REQUIRE(bv.data()[39] == 'U');
+    REQUIRE_FALSE(payload.destroyed);
+}
+
+TEST_CASE("buffer_view rvalue assignment from a small buffer must not dangle (R02)",
+          "[buffer_view][lifetime]")
+{
+    memepp::buffer_view bv = make_small_buffer_assigned_view();
+
+    REQUIRE(bv.size() == 3);
+    REQUIRE(bv.storage_type() == memepp::buffer_storage_t::large);
+    REQUIRE(std::memcmp(bv.data(), "xyz", 3) == 0);
+}
+
+TEST_CASE("buffer_view rvalue assignment from a medium buffer must not dangle (R02)",
+          "[buffer_view][lifetime]")
+{
+    memepp::buffer_view bv = make_medium_buffer_assigned_view();
+    const std::string expected(40, 'b');
+
+    REQUIRE(bv.size() == 40);
+    REQUIRE(bv.storage_type() == memepp::buffer_storage_t::large);
+    REQUIRE(std::memcmp(bv.data(), expected.data(), expected.size()) == 0);
+}
+
+TEST_CASE("buffer_view rvalue construction promotes small/medium sources (R02)",
+          "[buffer_view][lifetime]")
+{
+    {
+        memepp::buffer_view bv = make_small_string_constructed_view();
+        REQUIRE(bv.size() == 3);
+        REQUIRE(bv.storage_type() == memepp::buffer_storage_t::large);
+        REQUIRE(std::memcmp(bv.data(), "abc", 3) == 0);
+    }
+    {
+        memepp::buffer_view bv = make_medium_string_constructed_view();
+        const std::string expected(40, 'm');
+        REQUIRE(bv.size() == 40);
+        REQUIRE(bv.storage_type() == memepp::buffer_storage_t::large);
+        REQUIRE(std::memcmp(bv.data(), expected.data(), expected.size()) == 0);
+    }
+    {
+        memepp::buffer_view bv = make_small_buffer_constructed_view();
+        REQUIRE(bv.size() == 3);
+        REQUIRE(bv.storage_type() == memepp::buffer_storage_t::large);
+        REQUIRE(std::memcmp(bv.data(), "xyz", 3) == 0);
+    }
+}
+
+TEST_CASE("buffer_view rvalue assignment overload set (R02)",
+          "[buffer_view][lifetime]")
+{
+    using bv = memepp::buffer_view;
+
+    /* Rvalue constructors: string/buffer have one, variable_buffer is deleted. */
+    STATIC_REQUIRE(std::is_constructible<bv, memepp::string&&>::value);
+    STATIC_REQUIRE(std::is_constructible<bv, memepp::buffer&&>::value);
+    STATIC_REQUIRE_FALSE(std::is_constructible<bv, memepp::variable_buffer&&>::value);
+
+    /* Rvalue assignment: string/buffer are assignable; variable_buffer is also
+     * rejected, matching the deleted rvalue constructor. */
+    STATIC_REQUIRE(std::is_assignable<bv&, memepp::string&&>::value);
+    STATIC_REQUIRE(std::is_assignable<bv&, memepp::buffer&&>::value);
+    STATIC_REQUIRE_FALSE(std::is_assignable<bv&, memepp::variable_buffer&&>::value);
+
+    /* Lvalue assignment overloads stay available. */
+    STATIC_REQUIRE(std::is_assignable<bv&, const memepp::string&>::value);
+    STATIC_REQUIRE(std::is_assignable<bv&, const memepp::buffer&>::value);
+    STATIC_REQUIRE(std::is_assignable<bv&, const memepp::variable_buffer&>::value);
+}
+
+TEST_CASE("buffer_view lvalue assignment keeps borrow semantics (R02)",
+          "[buffer_view][lifetime]")
+{
+    {
+        memepp::string src("abc");
+        memepp::buffer_view bv;
+        bv = src;
+        REQUIRE(bv.size() == 3);
+        REQUIRE(bv.storage_type() == memepp::buffer_storage_t::view_unsafe);
+        REQUIRE(static_cast<const void*>(bv.data()) == static_cast<const void*>(src.data()));
+        REQUIRE(bv.data()[0] == 'a');
+    }
+    {
+        const uint8_t raw[] = { 'x', 'y', 'z' };
+        memepp::buffer src(raw, 3, memepp::buffer_storage_t::small);
+        memepp::buffer_view bv;
+        bv = src;
+        REQUIRE(bv.size() == 3);
+        REQUIRE(bv.storage_type() == memepp::buffer_storage_t::view_unsafe);
+        REQUIRE(static_cast<const void*>(bv.data()) == static_cast<const void*>(src.data()));
+    }
+    {
+        memepp::variable_buffer src(3, static_cast<memepp::variable_buffer::value_type>('v'));
+        memepp::buffer_view bv;
+        bv = src;
+        REQUIRE(bv.size() == 3);
+        REQUIRE(bv.storage_type() == memepp::buffer_storage_t::view_unsafe);
+        REQUIRE(static_cast<const void*>(bv.data()) == static_cast<const void*>(src.data()));
+    }
 }
 
 // ============================================================================
