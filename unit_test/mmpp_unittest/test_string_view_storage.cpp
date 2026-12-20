@@ -4,6 +4,10 @@
 #include <memepp/string.hpp>
 
 #include <type_traits>
+#include <cstdint>
+#include <cstring>
+#include <string>
+#include <vector>
 
 // ============================================================================
 // storage_type across source kinds
@@ -114,28 +118,28 @@ TEST_CASE("string_view to_valid_utf8 result storage depends on size",
           "[string_view][storage]")
 {
     /*
-     * to_valid_utf8() builds into a local `mmstrstk_t out`, wraps it in a
-     * string_view, uninits `out`, and returns the view:
+     * to_valid_utf8() builds into a local `mmstrstk_t out`, converts it with
+     * __string_view_from_temp_result(), uninits `out`, and returns the view:
      *
-     *     string_view result{ out };
+     *     string_view result = __string_view_from_temp_result(out);
      *     mmstrstk_uninit(&out);
      *     return result;
      *
-     * The returned tier is decided by MemeStringStack_mid_v2
-     * (src/meme_string__stack.c), which has three branches:
+     * MemeStringStack_mid_v2 (src/meme_string__stack.c) has three branches:
      *
      *   1. source is shared AND the slice covers it whole
-     *        -> MemeStringStack_initByOther          (refcount, SAFE)
+     *        -> MemeStringStack_initByOther          (refcount shared)
      *   2. source impl-type is view
      *        -> MemeStringViewUnsafeStack_init(src_data + offset, count)
-     *           the result ALIASES the source's buffer  (SAFE while src lives)
+     *           the result ALIASES the source's buffer (valid while src lives)
      *   3. otherwise
-     *        -> MemeStringStack_initByU8bytes        (a copy, SAFE)
+     *        -> MemeStringStack_initByU8bytes        (a copy owned by `out`)
      *
      * memepp::string_view's own storage IS a view, so a view source takes
      * branch 2.  The result points into the SOURCE's bytes, never into the
-     * local `out` that to_valid_utf8() uninits -- so uninitting `out` does
-     * not dangle the result.
+     * local `out` that to_valid_utf8() uninits.  A branch-3 small/medium copy
+     * would otherwise dangle after that uninit; the helper promotes it to
+     * shared large storage instead.
      *
      * Measured: to_valid_utf8("abc") -> tier 9 (view_unsafe), 3 bytes
      *           to_valid_utf8(300 B) -> tier 3 (large), 300 bytes
@@ -177,12 +181,14 @@ TEST_CASE("string_view trim_space result storage depends on size",
 {
     /*
      * trim_space() follows the exact same pattern: it builds into a local
-     * `out`, wraps, uninits, and returns the view.
+     * `out`, converts it with __string_view_from_temp_result(), uninits, and
+     * returns the view.
      *
-     * MemeStringStack_trimSpace_v2 calls MemeStringStack_mid_v2, which (as
-     * explained above) either shares a refcounted block (large), aliases the
-     * source's buffer (view), or copies (other).  In all three cases the
-     * result is valid as long as the source lives.
+     * MemeStringStack_trimSpace_v2 calls MemeStringStack_mid_v2, which either
+     * shares a refcounted block (large), aliases the source's buffer (view),
+     * or copies into `out` (small/medium/large).  The helper keeps the first
+     * two as-is and promotes a small/medium copy to shared large storage, so
+     * the result never points at the released temporary.
      *
      * Measured: trim_space("   ab   ") -> tier 9 (view_unsafe), 2 bytes
      *           trim_space(300 B padded) -> tier 3 (large), 300 bytes
@@ -250,10 +256,9 @@ TEST_CASE("string_view from a user-tier string", "[string_view][storage]")
 
 /*
  * trim_left_space() and trim_right_space() use the same local-`out` shape as
- * trim_space(); the tier of the returned view is decided by
- * MemeStringStack_mid_v2 exactly as described above.  These two tests pin
- * the tier for a view source (aliasing) and for a large source (refcount),
- * and read the bytes back to prove the result is live.
+ * trim_space() and go through __string_view_from_temp_result().  These two
+ * tests pin the tier for a view source (aliasing) and for a large source
+ * (refcount), and read the bytes back to prove the result is live.
  */
 
 TEST_CASE("string_view trim_left_space result storage", "[string_view][storage]")
@@ -387,6 +392,319 @@ TEST_CASE("string_view trim_if_rune result storage", "[string_view][storage]")
         REQUIRE(r.data()[0] == 'U');
         REQUIRE(r.data()[299] == 'U');
     }
+}
+
+// ============================================================================
+// R01: partial trim of a shared-storage source must not return a dangling view
+// ============================================================================
+//
+// trim_space / trim_left_space / trim_right_space / trim_if / trim_if_rune and
+// to_valid_utf8 all build an intermediate mmstrstk_t `out`, wrap it in a
+// string_view, then release `out`:
+//
+//     mmstrstk_t out;
+//     <C API>(..., &out, sizeof(out));
+//     string_view result{ out };
+//     mmstrstk_uninit(&out);
+//     return result;
+//
+// MemeStringStack_mid_v2() produces a small/medium copy when a shared
+// (large/user) source loses a partial range.  string_view{ out } then only
+// borrows out's inline/heap bytes (MemeStringViewUnsafeStack_init) and
+// mmstrstk_uninit(&out) leaves the result pointing at a dead stack slot
+// (small) or a freed heap block (medium).
+//
+// A correct result must either alias the live source buffer or hold shared
+// (large/user) storage.  The checks below pin that invariant for every
+// interface and also cover the source-destroyed / saved-copy scenarios.
+
+namespace {
+
+bool view_result_in_range(const memepp::string_view& _result,
+                          uintptr_t _source_begin, size_t _source_size)
+{
+    const uintptr_t result_begin = reinterpret_cast<uintptr_t>(_result.data());
+    const uintptr_t result_end   = result_begin + _result.size();
+    return result_begin >= _source_begin &&
+           result_end <= _source_begin + _source_size;
+}
+
+bool view_result_owns_shared(const memepp::string_view& _result)
+{
+    const memepp::string_storage_t tier = _result.storage_type();
+    return tier == memepp::string_storage_t::large ||
+           tier == memepp::string_storage_t::user;
+}
+
+void check_trim_result_lifetime(const memepp::string_view& _result,
+                                uintptr_t _source_begin, size_t _source_size,
+                                const std::string& _expected)
+{
+    const bool aliases = view_result_in_range(_result, _source_begin, _source_size);
+    const bool shared  = view_result_owns_shared(_result);
+    const bool live    = aliases || shared;
+    INFO("trim result must alias the live source or own shared storage");
+    CHECK(live);
+    if (!live)
+        return;   /* never read bytes through a dangling view in the failure path */
+
+    CHECK(_result.size() == _expected.size());
+    if (_result.size() == _expected.size())
+        CHECK(std::memcmp(_result.data(), _expected.data(), _expected.size()) == 0);
+}
+
+/* Build a source string whose tier is forced to large. */
+memepp::string make_large_source(const std::string& _bytes)
+{
+    memepp::string result(_bytes.data(),
+                          static_cast<memepp::string::size_type>(_bytes.size()),
+                          memepp::string_storage_t::large);
+    REQUIRE(result.storage_type() == memepp::string_storage_t::large);
+    return result;
+}
+
+/* user-tier source: payload must outlive the string/view built over it. */
+struct TrimUserPayload
+{
+    std::string bytes;
+    bool destroyed = false;
+};
+
+void trim_user_destruct(void* _object)
+{
+    static_cast<TrimUserPayload*>(_object)->destroyed = true;
+}
+
+const char* trim_user_data(const void* _object)
+{
+    return static_cast<const TrimUserPayload*>(_object)->bytes.data();
+}
+
+size_t trim_user_size(const void* _object)
+{
+    return static_cast<const TrimUserPayload*>(_object)->bytes.size();
+}
+
+memepp::string make_user_source(TrimUserPayload& _payload, const std::string& _bytes)
+{
+    _payload.bytes = _bytes;
+    _payload.destroyed = false;
+
+    mmstrstk_t handle;
+    REQUIRE(mmstrstk_init_by_user(&handle, &_payload,
+                                  &trim_user_destruct, &trim_user_data,
+                                  &trim_user_size) == 0);
+
+    memepp::string result(handle);
+    mmstrstk_uninit(&handle);
+    REQUIRE(result.storage_type() == memepp::string_storage_t::user);
+    return result;
+}
+
+/*
+ * Run the four missing combinations for one trim interface:
+ *   large -> small, large -> medium, user -> small, user -> medium.
+ * The small sources exceed MMSTR__GET_SMALL_BUF_MAX_SIZE so the user tier is
+ * actually reached (shorter payloads are copied into a small string).
+ */
+template<typename _Trim>
+void check_shared_source_partial_trim(_Trim&& _trim,
+                                      const std::string& _small_source,
+                                      const std::string& _small_expected,
+                                      const std::string& _medium_source,
+                                      const std::string& _medium_expected)
+{
+    {
+        memepp::string src = make_large_source(_small_source);
+        memepp::string_view v(src);
+        memepp::string_view result = _trim(v);
+        check_trim_result_lifetime(result,
+                                   reinterpret_cast<uintptr_t>(src.data()),
+                                   src.size(), _small_expected);
+    }
+    {
+        memepp::string src = make_large_source(_medium_source);
+        memepp::string_view v(src);
+        memepp::string_view result = _trim(v);
+        check_trim_result_lifetime(result,
+                                   reinterpret_cast<uintptr_t>(src.data()),
+                                   src.size(), _medium_expected);
+    }
+    {
+        TrimUserPayload payload;
+        memepp::string src = make_user_source(payload, _small_source);
+        memepp::string_view v(src);
+        memepp::string_view result = _trim(v);
+        check_trim_result_lifetime(result,
+                                   reinterpret_cast<uintptr_t>(src.data()),
+                                   src.size(), _small_expected);
+    }
+    {
+        TrimUserPayload payload;
+        memepp::string src = make_user_source(payload, _medium_source);
+        memepp::string_view v(src);
+        memepp::string_view result = _trim(v);
+        check_trim_result_lifetime(result,
+                                   reinterpret_cast<uintptr_t>(src.data()),
+                                   src.size(), _medium_expected);
+    }
+}
+
+} // namespace
+
+TEST_CASE("string_view trim_space: partial cut of shared source (R01)",
+          "[string_view][storage]")
+{
+    check_shared_source_partial_trim(
+        [](const memepp::string_view& _v) { return _v.trim_space(); },
+        std::string(30, ' ') + "ab" + std::string(3, ' '), "ab",
+        "   " + std::string(40, 'm') + "   ", std::string(40, 'm'));
+}
+
+TEST_CASE("string_view trim_left_space: partial cut of shared source (R01)",
+          "[string_view][storage]")
+{
+    check_shared_source_partial_trim(
+        [](const memepp::string_view& _v) { return _v.trim_left_space(); },
+        std::string(30, ' ') + "ab", "ab",
+        "   " + std::string(40, 'l'), std::string(40, 'l'));
+}
+
+TEST_CASE("string_view trim_right_space: partial cut of shared source (R01)",
+          "[string_view][storage]")
+{
+    check_shared_source_partial_trim(
+        [](const memepp::string_view& _v) { return _v.trim_right_space(); },
+        "ab" + std::string(30, ' '), "ab",
+        std::string(40, 'r') + "   ", std::string(40, 'r'));
+}
+
+TEST_CASE("string_view trim_if: partial cut of shared source (R01)",
+          "[string_view][storage]")
+{
+    check_shared_source_partial_trim(
+        [](const memepp::string_view& _v) {
+            return _v.trim_if([](char _c) { return _c == ' '; });
+        },
+        std::string(30, ' ') + "ab" + std::string(3, ' '), "ab",
+        "  " + std::string(40, 'i') + "  ", std::string(40, 'i'));
+}
+
+TEST_CASE("string_view trim_if_rune: partial cut of shared source (R01)",
+          "[string_view][storage]")
+{
+    check_shared_source_partial_trim(
+        [](const memepp::string_view& _v) {
+            return _v.trim_if_rune([](const memepp::rune& _r) {
+                return _r.size() == 1 && _r.data()[0] == ' ';
+            });
+        },
+        std::string(30, ' ') + "ab" + std::string(3, ' '), "ab",
+        "  " + std::string(40, 'j') + "  ", std::string(40, 'j'));
+}
+
+TEST_CASE("string_view to_valid_utf8: partial cut of shared source (R01)",
+          "[string_view][storage]")
+{
+    check_shared_source_partial_trim(
+        [](const memepp::string_view& _v) { return _v.to_valid_utf8(); },
+        std::string("ab") + static_cast<char>(0xFF) + std::string(30, 'x'), "ab",
+        std::string(40, 'v') + static_cast<char>(0xFF), std::string(40, 'v'));
+}
+
+TEST_CASE("string_view trim_space: partial result survives original string destruction (R01)",
+          "[string_view][storage]")
+{
+    /* The surviving source view keeps the shared block alive, so a correct
+     * result (aliasing the block or owning a reference) stays readable after
+     * the original string object is destroyed. */
+    {
+        const std::string padded = "   ab   ";
+        uintptr_t source_begin = 0;
+        size_t source_size = 0;
+        memepp::string_view v;
+        memepp::string_view result;
+        {
+            memepp::string src = make_large_source(padded);
+            source_begin = reinterpret_cast<uintptr_t>(src.data());
+            source_size = src.size();
+            v = src;
+            REQUIRE(v.storage_type() == memepp::string_storage_t::large);
+            result = v.trim_space();
+        }
+        check_trim_result_lifetime(result, source_begin, source_size, "ab");
+    }
+
+    {
+        TrimUserPayload payload;
+        const std::string padded = std::string(30, ' ') + "ab" + std::string(3, ' ');
+        uintptr_t source_begin = 0;
+        size_t source_size = 0;
+        memepp::string_view v;
+        memepp::string_view result;
+        {
+            memepp::string src = make_user_source(payload, padded);
+            source_begin = reinterpret_cast<uintptr_t>(src.data());
+            source_size = src.size();
+            v = src;
+            REQUIRE(v.storage_type() == memepp::string_storage_t::user);
+            result = v.trim_space();
+        }
+        check_trim_result_lifetime(result, source_begin, source_size, "ab");
+    }
+}
+
+TEST_CASE("string_view trim_space: saved partial result follows view lifetime contract (R01)",
+          "[string_view][storage]")
+{
+    std::vector<memepp::string_view> saved;
+    uintptr_t source_begin = 0;
+    size_t source_size = 0;
+
+    {
+        const std::string padded = "   ab   ";
+        memepp::string src = make_large_source(padded);
+        source_begin = reinterpret_cast<uintptr_t>(src.data());
+        source_size = src.size();
+
+        memepp::string_view v(src);
+        memepp::string_view result = v.trim_space();
+        saved.push_back(result);   /* independent copy of the result view */
+
+        /* While the source lives, the saved copy must read the trimmed bytes. */
+        check_trim_result_lifetime(saved.front(), source_begin, source_size, "ab");
+    }
+
+    /* After the source died: an owned shared result must stay valid; a merely
+     * borrowed view is only guaranteed while its source lives, so that case is
+     * not read here. */
+    if (view_result_owns_shared(saved.front()))
+    {
+        REQUIRE(saved.front().size() == 2);
+        REQUIRE(std::memcmp(saved.front().data(), "ab", 2) == 0);
+    }
+}
+
+TEST_CASE("string_view trim_space: whole-range large result is independently owned (R01)",
+          "[string_view][storage]")
+{
+    const std::string body(300, 'y');
+    memepp::string_view saved;
+    {
+        memepp::string src = make_large_source(body);
+        memepp::string_view v(src);
+        memepp::string_view result = v.trim_space();
+
+        REQUIRE(result.size() == 300);
+        REQUIRE(result.storage_type() == memepp::string_storage_t::large);
+        REQUIRE(result.data() == src.data());
+        saved = result;
+    }
+
+    /* Original string and source view are destroyed; saved holds the refcount. */
+    REQUIRE(saved.size() == 300);
+    REQUIRE(saved.storage_type() == memepp::string_storage_t::large);
+    REQUIRE(std::memcmp(saved.data(), body.data(), body.size()) == 0);
 }
 
 // ============================================================================

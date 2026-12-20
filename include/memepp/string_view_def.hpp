@@ -328,6 +328,16 @@ inline namespace MMPP_NAMESPACE {
 		const native_handle_type& native_handle() const noexcept;
 
 	private:
+		/*
+		 * Wrap a C-layer trim / to_valid_utf8 result in a string_view that
+		 * never borrows the caller's temporary handle:
+		 *   view_unsafe    -> keeps the borrow (aliases the source bytes);
+		 *   large / user   -> shares the refcounted node;
+		 *   small / medium -> promotes the temporary copy into shared
+		 *                     (large) storage before the caller releases it.
+		 */
+		static string_view __string_view_from_temp_result(const mmstrstk_t& _out) noexcept;
+
 		native_handle_type data_;
 	};
 

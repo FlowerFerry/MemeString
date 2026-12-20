@@ -144,6 +144,48 @@ inline namespace MMPP_NAMESPACE {
 		return static_cast<string_storage_t>(MemeString_storageType(to_pointer(data_)));
 	}
 
+	MEMEPP__IMPL_INLINE string_view string_view::__string_view_from_temp_result(
+		const mmstrstk_t& _out) noexcept
+	{
+		const mmstr_cptr_t raw = to_pointer(_out);
+		const MemeString_Storage_t tier = MemeString_storageType(raw);
+
+		/*
+		 * view_unsafe: the C layer returned a borrowed slice of the source
+		 *              buffer; the new view aliases the same bytes.
+		 * large / user: shared node; string_view{ _out } takes its own
+		 *               reference count.
+		 */
+		if (tier != static_cast<MemeString_Storage_t>(MemeString_StorageType_small) &&
+			tier != static_cast<MemeString_Storage_t>(MemeString_StorageType_medium))
+		{
+			return string_view{ _out };
+		}
+
+		/*
+		 * small / medium: the C layer copied the trimmed bytes into `_out`,
+		 * which the caller releases right after this call.  Promote the copy
+		 * into a shared large node so the returned view owns its storage.
+		 */
+		if (MemeString_byteSize(raw) <= 0)
+			return string_view{};
+
+		mmstrstk_t shared;
+		mgec_t ec = static_cast<mgec_t>(MemeStringStack_initByU8bytesAndType(
+			&shared, sizeof(shared),
+			MemeString_byteData(raw), MemeString_byteSize(raw),
+			static_cast<MemeString_Storage_t>(MemeString_StorageType_large)));
+		if (ec)
+		{
+			*errc() = ec;
+			return string_view{};
+		}
+
+		string_view result{ shared };
+		mmstrstk_uninit(&shared);
+		return result;
+	}
+
 	MEMEPP__IMPL_INLINE string_view& string_view::operator=(const string& _other)
 	{
 		auto other = to_pointer(_other.native_handle());
@@ -991,34 +1033,22 @@ inline namespace MMPP_NAMESPACE {
 	}
 
 	/*
-	 * The three trim_*_space() and trim_if*() helpers below all share one shape:
+	 * The trim_*_space(), trim_if*() and to_valid_utf8() helpers below share
+	 * one shape:
 	 *
 	 *     mmstrstk_t out;
 	 *     <C API>(&native_handle(), &out, sizeof(out));
-	 *     string_view result{ out };
+	 *     string_view result = __string_view_from_temp_result(out);
 	 *     mmstrstk_uninit(&out);
 	 *     return result;
 	 *
-	 * That looks like it returns a view over a dead local, but it does not.
-	 * The tier of `out` -- and therefore what `result` refers to -- is decided
-	 * inside MemeStringStack_mid_v2 (src/meme_string__stack.c), which has three
-	 * branches:
-	 *
-	 *   1. source is a shared tier AND the slice covers it whole
-	 *          -> MemeStringStack_initByOther(): result bumps the refcount and
-	 *             keeps the block alive on its own.  Nothing dangles.
-	 *   2. source impl-type is view (this is the case for memepp::string_view,
-	 *      whose storage IS a view)
-	 *          -> MemeStringViewUnsafeStack_init(src_data + offset, count):
-	 *             result points INTO THE SOURCE's buffer, not into `out`.
-	 *             mmstrstk_uninit(&out) only clears the non-owning handle, so
-	 *             the bytes stay alive as long as the source does.
-	 *   3. anything else
-	 *          -> MemeStringStack_initByU8bytes(): result owns a fresh copy.
-	 *
-	 * So in every branch the returned view is safe to read for as long as the
-	 * object it was derived from is alive -- the same borrow contract as
-	 * string_view itself.  It is NOT a use-after-scope of the local `out`.
+	 * MemeStringStack_mid_v2() decides what `out` holds:
+	 *   1. shared source AND whole range kept -> shared node (refcount);
+	 *   2. source impl-type is view            -> borrowed slice of the source;
+	 *   3. anything else                       -> fresh copy in small/medium/large.
+	 * __string_view_from_temp_result() keeps case 1/2 as-is and promotes a
+	 * case-3 small/medium copy into shared large storage, so the returned view
+	 * never points into the temporary `out` after it is released.
 	 */
 	MEMEPP__IMPL_INLINE string_view string_view::to_valid_utf8() const noexcept
 	{
@@ -1028,7 +1058,7 @@ inline namespace MMPP_NAMESPACE {
 			return string_view{};
 		}
 
-		string_view result{ out };
+		string_view result = __string_view_from_temp_result(out);
 		mmstrstk_uninit(&out);
 		return result;
 	}
@@ -1045,7 +1075,9 @@ inline namespace MMPP_NAMESPACE {
 		mmstrstk_t out;
 		mgec_t ec = *errc() = MemeStringStack_trimSpace_v2(&native_handle(), &out, sizeof(out));
 		if (ec) { return string_view{}; }
-		string_view result{ out }; mmstrstk_uninit(&out); return result;
+		string_view result = __string_view_from_temp_result(out);
+		mmstrstk_uninit(&out);
+		return result;
 	}
 
 	MEMEPP__IMPL_INLINE string_view string_view::trim_left_space() const noexcept
@@ -1053,7 +1085,9 @@ inline namespace MMPP_NAMESPACE {
 		mmstrstk_t out;
 		mgec_t ec = *errc() = MemeStringStack_trimLeftSpace_v2(&native_handle(), &out, sizeof(out));
 		if (ec) { return string_view{}; }
-		string_view result{ out }; mmstrstk_uninit(&out); return result;
+		string_view result = __string_view_from_temp_result(out);
+		mmstrstk_uninit(&out);
+		return result;
 	}
 
 	MEMEPP__IMPL_INLINE string_view string_view::trim_right_space() const noexcept
@@ -1061,7 +1095,9 @@ inline namespace MMPP_NAMESPACE {
 		mmstrstk_t out;
 		mgec_t ec = *errc() = MemeStringStack_trimRightSpace_v2(&native_handle(), &out, sizeof(out));
 		if (ec) { return string_view{}; }
-		string_view result{ out }; mmstrstk_uninit(&out); return result;
+		string_view result = __string_view_from_temp_result(out);
+		mmstrstk_uninit(&out);
+		return result;
 	}
 
 	MEMEPP__IMPL_INLINE string_view string_view::trim_prefix(const string_view& _prefix) const noexcept

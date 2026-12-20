@@ -189,11 +189,10 @@ inline namespace MMPP_NAMESPACE {
 
 	// ---- trim_if (byte predicate, returns string_view) ----
 	//
-	// Same local-`out` shape as trim_space(); see the long comment above
-	// string_view::to_valid_utf8() in string_view_impl.hpp for why the
-	// returned view is safe (MemeStringStack_mid_v2 aliases the source for a
-	// view source, shares a refcounted block for a shared source, and copies
-	// otherwise).  The result borrows from *this, so it must not outlive it.
+	// Same local-`out` shape as trim_space(); the result goes through
+	// __string_view_from_temp_result() (string_view_impl.hpp), which keeps a
+	// view result borrowed from *this, shares a large/user node's refcount, or
+	// promotes a small/medium copy before `out` is released.
 	template<typename _Func>
 	inline string_view string_view::trim_if(_Func&& _func) const noexcept
 	{
@@ -206,7 +205,7 @@ inline namespace MMPP_NAMESPACE {
 		if (ec) {
 			return string_view{};
 		}
-		string_view result{ out };
+		string_view result = __string_view_from_temp_result(out);
 		mmstrstk_uninit(&out);
 		return result;
 	}
@@ -226,7 +225,7 @@ inline namespace MMPP_NAMESPACE {
 		if (ec) {
 			return string_view{};
 		}
-		string_view result{ out };
+		string_view result = __string_view_from_temp_result(out);
 		mmstrstk_uninit(&out);
 		return result;
 	}
