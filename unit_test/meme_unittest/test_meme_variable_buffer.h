@@ -217,6 +217,22 @@ MU_TEST(test_varbuf_release_to_string)
     MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
 }
 
+MU_TEST(test_varbuf_release_to_string_trims_trailing_zeros)
+{
+    mmvbstk_t vb;
+    mmstrstk_t s;
+    const mmbyte_t data[] = { 'A', 'B', 0, 0, 0 };
+    mmint_t rc = MemeVariableBufferStack_initByBytes(&vb, MMSTR__OBJ_SIZE, data, 5);
+
+    mu_assert(rc == 0, "variable buffer init should succeed");
+    rc = MemeVariableBuffer_releaseToString(AS_MMVB(&vb), &s, MMSTR__OBJ_SIZE);
+    mu_assert(rc == 0, "releaseToString should succeed");
+    mu_assert(MemeString_byteSize(AS_MMSTR_C(&s)) == 2, "trailing zeros should be stripped");
+    mu_assert(memcmp(MemeString_byteData(AS_MMSTR_C(&s)), "AB", 2) == 0, "result should be AB");
+    mmstrstk_uninit(&s);
+    MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
+}
+
 MU_TEST(test_varbuf_split)
 {
     mmvbstk_t vb;
@@ -462,6 +478,7 @@ MU_TEST_SUITE(test_meme_variable_buffer)
     MU_RUN_TEST(test_varbuf_index_of_byte);
     MU_RUN_TEST(test_varbuf_is_equal_other);
     MU_RUN_TEST(test_varbuf_release_to_string);
+    MU_RUN_TEST(test_varbuf_release_to_string_trims_trailing_zeros);
     MU_RUN_TEST(test_varbuf_split);
     MU_RUN_TEST(test_varbuf_storage_type);
     MU_RUN_TEST(test_varbuf_at);

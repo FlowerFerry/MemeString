@@ -1292,7 +1292,8 @@ MEME_STDCALL MemeStringStack_getRepeat(
  *
  * Appends the byte sequence [@p _in, @p _in + @p _in_len) to an internal
  * variable buffer @p _count times, then transfers the accumulated content to
- * @p _out via MemeVariableBuffer_releaseToString() (a move, not a copy).
+ * @p _out with its exact byte length preserved (including trailing NUL bytes;
+ * a move, not a copy).
  *
  * @par Zero or negative repeat count
  * If @p _count is zero or negative the append loop is never entered.
@@ -1328,7 +1329,7 @@ MEME_STDCALL MemeStringStack_getRepeat(
  * - Internal variable-buffer initialization fails.
  * - Any MemeVariableBuffer_appendWithBytes() call during the repeat loop fails
  *   (e.g. allocation failure for a large total length).
- * - MemeVariableBuffer_releaseToString() fails after the loop.
+ * - The final buffer transfer fails after the loop.
  *
  * @param[out] _out      Receives the repeated string.  See the initialization
  *                       contract above.  Always left in a valid initialized
@@ -1363,7 +1364,6 @@ MEME_STDCALL MemeStringStack_getRepeat(
  *
  * @see MemeStringStack_getRepeat        Deprecated predecessor (by-value return).
  * @see MemeVariableBuffer_appendWithBytes  Append primitive used in the loop.
- * @see MemeVariableBuffer_releaseToString  Move used to produce the final string.
  * @see MMSTR__OBJ_SIZE                  Canonical macro for the object byte size.
  */
 MEME_API mgec_t
@@ -1384,8 +1384,8 @@ MEME_STDCALL MemeStringStack_replace(
  *
  * Scans @p _str for non-overlapping occurrences of the byte sequence @p _from
  * and replaces each with @p _to, performing at most @p _max_count substitutions.
- * The result is written to @p _out via MemeVariableBuffer_releaseToString()
- * (a zero-copy move, not a heap copy).
+ * The result is moved into @p _out with its exact byte length preserved
+ * (including trailing NUL bytes) — zero-copy for medium buffers, no heap copy.
  *
  * @par Empty pattern
  * If @p _from_len resolves to zero (passed as 0 or @p _from is an empty
@@ -1423,7 +1423,7 @@ MEME_STDCALL MemeStringStack_replace(
  * - MemeVariableBufferStack_init() fails (internal buffer setup).
  * - MemeVariableBuffer_appendWithBytes() fails during the replacement pass
  *   (e.g. allocation failure for a large result).
- * - MemeVariableBuffer_releaseToString() fails after the loop.
+ * - The final buffer transfer fails after the loop.
  *
  * @param[in]  _str       Input string.  Must be initialized.
  *                        Must not be @c NULL (enforced by assert).
@@ -1447,7 +1447,6 @@ MEME_STDCALL MemeStringStack_replace(
  *
  * @see MemeStringStack_replace           Deprecated predecessor (by-value return).
  * @see MemeVariableBuffer_appendWithBytes Append primitive used in the build pass.
- * @see MemeVariableBuffer_releaseToString Move used to produce the final string.
  * @see MMSTR__OBJ_SIZE                   Canonical macro for the object byte size.
  */
 MEME_API mgec_t
@@ -1579,7 +1578,8 @@ MEME_STDCALL MemeStringStack_mappingConvert(
  * modify the rune in-place. If the callback returns a value less than 0, the rune
  * is discarded (skipped) in the output; otherwise the (possibly modified) rune is
  * appended to the result. Runes that are invalid after the callback are also
- * silently discarded.
+ * silently discarded.  The output is moved into @p _out with its exact byte
+ * length preserved (including trailing NUL bytes).
  *
  * On success the result is written to @p _out. On failure @p _out is left in an
  * initialised (empty) state.
@@ -1747,7 +1747,8 @@ MemeStringStack_formatInCstyle_v2(
  * (@c MemeStringStack_regSize(_items) * sizeof(mmint_t)), so every element must
  * be a stack string of the same registered size.
  *
- * On success the joined string is written to @p _str. On failure @p _str is left
+ * On success the joined string is written to @p _str with its exact byte
+ * length preserved (including trailing NUL bytes). On failure @p _str is left
  * in an initialised (empty) state.
  *
  * @param _str           Output stack string. Must not be NULL.

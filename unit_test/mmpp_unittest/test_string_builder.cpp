@@ -6,6 +6,11 @@
 #include <memepp/string.hpp>
 #include <memepp/string_view.hpp>
 #include <memepp/rune.hpp>
+#include <meme/string.h>
+
+#include <cstring>
+#include <string>
+#include <vector>
 
 // ---------------------------------------------------------------------------
 // default constructor — empty builder
@@ -1084,4 +1089,68 @@ TEST_CASE("memepp::string_builder reuse after move", "[string_builder]")
 
     src += "after_move";
     REQUIRE(src.generate() == "after_move");
+}
+
+// ============================================================================
+// R06: string_builder::generate must preserve trailing NUL bytes
+// ============================================================================
+
+namespace {
+
+std::string r06_builder_pattern(size_t _size)
+{
+    std::string s;
+    for (size_t i = 0; i < _size; ++i)
+        s.push_back(static_cast<char>('a' + (i % 26)));
+    return s;
+}
+
+std::vector<std::string> r06_builder_cases(long _small_limit)
+{
+    std::vector<std::string> cases;
+    cases.push_back(std::string("A\0", 2));
+    cases.push_back(std::string("A\0B\0", 4));
+    cases.push_back(std::string(4, '\0'));
+    cases.push_back(std::string("AB\0\0\0", 5));
+
+    std::string small = r06_builder_pattern(static_cast<size_t>(_small_limit - 1));
+    small[small.size() - 1] = '\0';
+    small[small.size() - 2] = '\0';
+    cases.push_back(small);
+
+    std::string medium = r06_builder_pattern(static_cast<size_t>(_small_limit + 10));
+    medium[5] = '\0';
+    medium[medium.size() - 1] = '\0';
+    medium[medium.size() - 2] = '\0';
+    cases.push_back(medium);
+    return cases;
+}
+
+} // namespace
+
+TEST_CASE("memepp::string_builder generate preserves trailing NUL bytes (R06)",
+          "[string_builder]")
+{
+    const long limit = static_cast<long>(MemeStringOption_getStorageSmallLimit());
+    const std::vector<std::string> cases = r06_builder_cases(limit);
+
+    for (size_t i = 0; i < cases.size(); ++i)
+    {
+        const std::string& content = cases[i];
+        const std::string expected = content + content;
+
+        INFO("R06 builder case " << i << " (content size=" << content.size() << ")");
+        memepp::string_builder builder;
+        builder += memepp::string_view(content.data(),
+            static_cast<memepp::string_view::size_type>(content.size()));
+        builder += memepp::string_view(content.data(),
+            static_cast<memepp::string_view::size_type>(content.size()));
+
+        CHECK(builder.size() == static_cast<memepp::string_builder::size_type>(expected.size()));
+
+        memepp::string generated = builder.generate();
+        CHECK(generated.size() == static_cast<memepp::string::size_type>(expected.size()));
+        if (generated.size() == static_cast<memepp::string::size_type>(expected.size()))
+            CHECK(std::memcmp(generated.data(), expected.data(), expected.size()) == 0);
+    }
 }

@@ -4,6 +4,7 @@
 #include <meme/string.h>
 #include <meme/rune.h>
 #include <meme/variable_buffer.h>
+#include <meme/impl/variable_buffer.h>
 #include "meme/impl/string.h"
 #include <meme/impl/string_builder.h>
 #include <meme/impl/string_memory.h>
@@ -129,7 +130,7 @@ MemeStringBuilder_generateWithParts(mmsbldr_cptr_t _builder, mmstr_ptr_t _out)
             return result;
         }
     }
-    result = (int)MemeVariableBuffer_releaseToString(
+    result = (int)MemeVariableBufferImpl_releaseToStringExact(
         vbp, (MemeStringStack_t*)_out, MMS__OBJECT_SIZE);
     if (result) {
         MemeVariableBufferStack_unInit(&vb, sizeof(vb));

@@ -7,6 +7,7 @@
 #include "meme/impl/string_p__medium.h"
 #include "meme/impl/string_p__small.h"
 #include "meme/impl/string_p__large.h"
+#include "meme/impl/variable_buffer.h"
 
 #include <assert.h>
 
@@ -866,9 +867,28 @@ MEME_STDCALL MemeVariableBuffer_releaseToBuffer(
  * @return @c 0 on success, @c MGEC__OPNOTSUPP for unsupported types, or a
  *         non-zero error code from @c MemeStringLarge_initAndTakeover.
  */
+static MemeInteger_t
+__MemeVariableBuffer_releaseToStringImpl(
+	MemeVariableBuffer_t _s, MemeStringStack_t* _out,
+	MemeInteger_t _objectSize, int _trim_tail_zero);
+
 MEME_EXTERN_C MEME_API MemeInteger_t
 MEME_STDCALL MemeVariableBuffer_releaseToString(
 	MemeVariableBuffer_t _s, MemeStringStack_t* _out, MemeInteger_t _objectSize)
+{
+	return __MemeVariableBuffer_releaseToStringImpl(_s, _out, _objectSize, 1);
+}
+
+/*
+ * Shared implementation for releaseToString() and its exact-length variant.
+ * With _trim_tail_zero != 0 the trailing 0x00 data bytes are removed exactly
+ * as the documented MemeVariableBuffer_releaseToString() behaviour; with 0
+ * the byte length (including trailing 0x00 data bytes) is preserved.
+ */
+static MemeInteger_t
+__MemeVariableBuffer_releaseToStringImpl(
+	MemeVariableBuffer_t _s, MemeStringStack_t* _out,
+	MemeInteger_t _objectSize, int _trim_tail_zero)
 {
 	MemeString_t s = (MemeString_t)_s;
 
@@ -880,7 +900,8 @@ MEME_STDCALL MemeVariableBuffer_releaseToString(
 	case MemeString_ImplType_small:
 	{
 		memcpy(_out, &(s->small_), MEME_STRING__OBJECT_SIZE);
-		MemeStringSmall_shrinkTailZero((MemeStringSmall_t*)_out);
+		if (_trim_tail_zero)
+			MemeStringSmall_shrinkTailZero((MemeStringSmall_t*)_out);
 		MemeStringSmall_clear(&(s->small_));
 		return 0;
 	} break;
@@ -894,7 +915,8 @@ MEME_STDCALL MemeVariableBuffer_releaseToString(
 		);
 		if (result)
 			return result;
-		MemeStringLarge_shrinkTailZero((MemeStringLarge_t*)_out);
+		if (_trim_tail_zero)
+			MemeStringLarge_shrinkTailZero((MemeStringLarge_t*)_out);
 
 		s->medium_.real_ = NULL;
 		MemeStringMedium_reset(&(s->medium_));
@@ -905,7 +927,13 @@ MEME_STDCALL MemeVariableBuffer_releaseToString(
 		return (MGEC__OPNOTSUPP);
 	} break;
 	}
-	//return 0;
+}
+
+MemeInteger_t
+MemeVariableBufferImpl_releaseToStringExact(
+	MemeVariableBuffer_t _s, MemeStringStack_t* _out, MemeInteger_t _objectSize)
+{
+	return __MemeVariableBuffer_releaseToStringImpl(_s, _out, _objectSize, 0);
 }
 
 MEME_EXTERN_C MEME_API MemeInteger_t

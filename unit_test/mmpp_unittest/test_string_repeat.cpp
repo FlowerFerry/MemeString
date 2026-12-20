@@ -4,7 +4,10 @@
 #include <memepp/string_view.hpp>
 #include <memepp/string.hpp>
 #include <memepp/convert/std/string.hpp>
+#include <meme/string.h>
+#include <cstring>
 #include <string>
+#include <vector>
 
 TEST_CASE("memepp::string repeat", "[string]")
 {
@@ -120,4 +123,63 @@ TEST_CASE("memepp::string repeat - view storage", "[string]")
     REQUIRE(result == "ABCABCABC");
 
     MemeStringStack_unInit(&view_str, sizeof(view_str));
+}
+
+// ============================================================================
+// R06: repeat must preserve trailing NUL bytes
+// ============================================================================
+
+namespace {
+
+std::string r06_repeat_pattern(size_t _size)
+{
+    std::string s;
+    for (size_t i = 0; i < _size; ++i)
+        s.push_back(static_cast<char>('a' + (i % 26)));
+    return s;
+}
+
+std::vector<std::string> r06_repeat_cases(long _small_limit)
+{
+    std::vector<std::string> cases;
+    cases.push_back(std::string("A\0", 2));
+    cases.push_back(std::string("A\0B\0", 4));
+    cases.push_back(std::string(4, '\0'));
+    cases.push_back(std::string("AB\0\0\0", 5));
+
+    std::string small = r06_repeat_pattern(static_cast<size_t>(_small_limit - 1));
+    small[small.size() - 1] = '\0';
+    small[small.size() - 2] = '\0';
+    cases.push_back(small);
+
+    std::string medium = r06_repeat_pattern(static_cast<size_t>(_small_limit + 10));
+    medium[5] = '\0';
+    medium[medium.size() - 1] = '\0';
+    medium[medium.size() - 2] = '\0';
+    cases.push_back(medium);
+    return cases;
+}
+
+} // namespace
+
+TEST_CASE("memepp::string repeat preserves trailing NUL bytes (R06)",
+          "[string][repeat]")
+{
+    const long limit = static_cast<long>(MemeStringOption_getStorageSmallLimit());
+    const std::vector<std::string> cases = r06_repeat_cases(limit);
+
+    for (size_t i = 0; i < cases.size(); ++i)
+    {
+        const std::string& content = cases[i];
+        const std::string expected = content + content;
+
+        INFO("R06 repeat case " << i << " (content size=" << content.size() << ")");
+        memepp::string s(content.data(),
+            static_cast<memepp::string::size_type>(content.size()));
+        memepp::string r = s.repeat(2);
+
+        CHECK(r.size() == static_cast<memepp::string::size_type>(expected.size()));
+        if (r.size() == static_cast<memepp::string::size_type>(expected.size()))
+            CHECK(std::memcmp(r.data(), expected.data(), expected.size()) == 0);
+    }
 }

@@ -4,8 +4,11 @@
 #include <memepp/string.hpp>
 #include <memepp/string_view.hpp>
 #include <memepp/join/self.hpp>
+#include <meme/string.h>
 #include <megopp/util/scope_cleanup.h>
 
+#include <cstring>
+#include <string>
 #include <vector>
 #include <list>
 #include <deque>
@@ -94,4 +97,65 @@ TEST_CASE("memepp::join free function", "[string]")
     std::vector<memepp::string> v08 = { "AB", "CD", "EF" };
     auto r08 = memepp::join(v08, "");
     REQUIRE(r08 == "ABCDEF");
+}
+
+// ============================================================================
+// R06: join must preserve trailing NUL bytes (releaseToString call site)
+// ============================================================================
+
+namespace {
+
+std::string r06_join_pattern(size_t _size)
+{
+    std::string s;
+    for (size_t i = 0; i < _size; ++i)
+        s.push_back(static_cast<char>('a' + (i % 26)));
+    return s;
+}
+
+std::vector<std::string> r06_join_cases(long _small_limit)
+{
+    std::vector<std::string> cases;
+    cases.push_back(std::string("A\0", 2));
+    cases.push_back(std::string("A\0B\0", 4));
+    cases.push_back(std::string(4, '\0'));
+    cases.push_back(std::string("AB\0\0\0", 5));
+
+    std::string small = r06_join_pattern(static_cast<size_t>(_small_limit - 1));
+    small[small.size() - 1] = '\0';
+    small[small.size() - 2] = '\0';
+    cases.push_back(small);
+
+    std::string medium = r06_join_pattern(static_cast<size_t>(_small_limit + 10));
+    medium[5] = '\0';
+    medium[medium.size() - 1] = '\0';
+    medium[medium.size() - 2] = '\0';
+    cases.push_back(medium);
+    return cases;
+}
+
+} // namespace
+
+TEST_CASE("memepp::join preserves trailing NUL bytes (R06)", "[string]")
+{
+    const long limit = static_cast<long>(MemeStringOption_getStorageSmallLimit());
+    const std::vector<std::string> cases = r06_join_cases(limit);
+
+    for (size_t i = 0; i < cases.size(); ++i)
+    {
+        const std::string& content = cases[i];
+        const std::string expected = content + "," + content;
+
+        INFO("R06 join case " << i << " (content size=" << content.size() << ")");
+        std::vector<memepp::string> items;
+        items.emplace_back(content.data(),
+            static_cast<memepp::string::size_type>(content.size()));
+        items.emplace_back(content.data(),
+            static_cast<memepp::string::size_type>(content.size()));
+
+        memepp::string joined = memepp::string(",").join(items);
+        CHECK(joined.size() == static_cast<memepp::string::size_type>(expected.size()));
+        if (joined.size() == static_cast<memepp::string::size_type>(expected.size()))
+            CHECK(std::memcmp(joined.data(), expected.data(), expected.size()) == 0);
+    }
 }

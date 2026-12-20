@@ -2,7 +2,10 @@
 #include <catch2/catch.hpp>
 #include <memepp/string.hpp>
 #include <memepp/convert/std/string.hpp>
+#include <meme/string.h>
+#include <cstring>
 #include <string>
+#include <vector>
 #include <megopp/util/scope_cleanup.h>
 
 TEST_CASE("memepp::string replace", "[string]")
@@ -204,4 +207,87 @@ TEST_CASE("memepp::string replace - view storage", "[string]")
     REQUIRE(result == "Hello Universe");
 
     MemeStringStack_unInit(&view_str, sizeof(view_str));
+}
+
+// ============================================================================
+// R06: replace must preserve trailing NUL bytes
+// ============================================================================
+
+namespace {
+
+std::string r06_replace_pattern(size_t _size)
+{
+    std::string s;
+    for (size_t i = 0; i < _size; ++i)
+        s.push_back(static_cast<char>('a' + (i % 26)));
+    return s;
+}
+
+std::vector<std::string> r06_replace_cases(long _small_limit)
+{
+    std::vector<std::string> cases;
+    cases.push_back(std::string("A\0", 2));
+    cases.push_back(std::string("A\0B\0", 4));
+    cases.push_back(std::string(4, '\0'));
+    cases.push_back(std::string("AB\0\0\0", 5));
+
+    std::string small = r06_replace_pattern(static_cast<size_t>(_small_limit - 1));
+    small[small.size() - 1] = '\0';
+    small[small.size() - 2] = '\0';
+    cases.push_back(small);
+
+    std::string medium = r06_replace_pattern(static_cast<size_t>(_small_limit + 10));
+    medium[5] = '\0';
+    medium[medium.size() - 1] = '\0';
+    medium[medium.size() - 2] = '\0';
+    cases.push_back(medium);
+    return cases;
+}
+
+} // namespace
+
+TEST_CASE("memepp::string replace preserves trailing NUL bytes (R06)",
+          "[string][replace]")
+{
+    const long limit = static_cast<long>(MemeStringOption_getStorageSmallLimit());
+    const std::vector<std::string> cases = r06_replace_cases(limit);
+
+    for (size_t i = 0; i < cases.size(); ++i)
+    {
+        const std::string& content = cases[i];
+        INFO("R06 replace case " << i << " (content size=" << content.size() << ")");
+
+        memepp::string s(content.data(),
+            static_cast<memepp::string::size_type>(content.size()));
+
+        /* A non-matching pattern must leave the original bytes untouched. */
+        memepp::string no_match = s.replace(memepp::string_view("Z", 1),
+                                            memepp::string_view("B", 1));
+        CHECK(no_match.size() == static_cast<memepp::string::size_type>(content.size()));
+        if (no_match.size() == static_cast<memepp::string::size_type>(content.size()))
+            CHECK(std::memcmp(no_match.data(), content.data(), content.size()) == 0);
+
+        /* Replacing every occurrence of the first byte with 'Q'. */
+        char first = content[0];
+        std::string expected = content;
+        for (size_t k = 0; k < expected.size(); ++k)
+            if (expected[k] == first) expected[k] = 'Q';
+
+        memepp::string replaced = s.replace(memepp::string_view(content.data(), 1),
+                                            memepp::string_view("Q", 1));
+        CHECK(replaced.size() == static_cast<memepp::string::size_type>(expected.size()));
+        if (replaced.size() == static_cast<memepp::string::size_type>(expected.size()))
+            CHECK(std::memcmp(replaced.data(), expected.data(), expected.size()) == 0);
+    }
+
+    /* Report row: s.replace("A", "B") on "A\0" keeps the trailing NUL. */
+    {
+        memepp::string s("A\0", 2);
+        memepp::string r = s.replace(memepp::string_view("A", 1),
+                                     memepp::string_view("B", 1));
+        const std::string expected("B\0", 2);
+        CHECK(r.size() == 2);
+        if (r.size() == 2)
+            CHECK(std::memcmp(r.data(), expected.data(), 2) == 0);
+    }
 }

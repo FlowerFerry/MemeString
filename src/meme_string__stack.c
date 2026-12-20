@@ -10,6 +10,7 @@
 #include "meme/impl/string_p__medium.h"
 #include "meme/impl/string_p__large.h"
 #include "meme/variable_buffer.h"
+#include "meme/impl/variable_buffer.h"
 #include <meme/utf/converter.h>
 #include <meme/utf/u8rune.h>
 
@@ -1913,7 +1914,7 @@ MEME_STDCALL MemeStringStack_getRepeat_v2(
 		}
 	}
 
-	result = (mgec_t)MemeVariableBuffer_releaseToString((mmvb_ptr_t)&vb, _out, _obj_size);
+	result = (mgec_t)MemeVariableBufferImpl_releaseToStringExact((mmvb_ptr_t)&vb, _out, _obj_size);
 	if (result) {
 		mmstrstk_init_v0(_out, _obj_size);
 		MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
@@ -2168,7 +2169,7 @@ MEME_STDCALL MemeStringStack_replace_v2(
 		}
 	}
 
-	result = MemeVariableBuffer_releaseToString((mmvb_t)&vb, _out, _obj_size);
+	result = MemeVariableBufferImpl_releaseToStringExact((mmvb_t)&vb, _out, _obj_size);
 	if (result) {
 		MemeStringStack_init(_out, _obj_size);
 		MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
@@ -2531,7 +2532,7 @@ MemeStringStack_mappingConvert_v2(
 		}
 	}
 
-	result = MemeVariableBuffer_releaseToString((mmvb_ptr_t)&vb, _out, _obj_size);
+	result = MemeVariableBufferImpl_releaseToStringExact((mmvb_ptr_t)&vb, _out, _obj_size);
 	MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
 	if (result < 0) {
 		mmstrstk_init_v0(_out, _obj_size);
@@ -2954,7 +2955,7 @@ MEME_STDCALL MemeStringStack_join(
 		}
 	}
 
-	result = (mgec_t)MemeVariableBuffer_releaseToString((mmvb_ptr_t)&vb, _str, _obj_size);
+	result = (mgec_t)MemeVariableBufferImpl_releaseToStringExact((mmvb_ptr_t)&vb, _str, _obj_size);
 	if (result) {
 		mmstrstk_init_v0(_str, _obj_size);
 		MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
