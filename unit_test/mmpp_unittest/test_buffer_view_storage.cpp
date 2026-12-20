@@ -7,7 +7,12 @@
 #include <memepp/errc.hpp>
 
 #include <type_traits>
+#include <cstdint>
 #include <cstring>
+#include <string>
+#include <vector>
+
+#include <meme/string.h>
 
 // Storage type coverage
 // ============================================================================
@@ -387,10 +392,10 @@ TEST_CASE("buffer_view to_string illegal offsets", "[buffer_view][gap2]")
     REQUIRE(bv.to_string(-100) == "abcde");
 
     /*
-     * Error-notification contract: to_string() does NOT touch errc().  Only
-     * at()/operator[] set MGEC__RANGE/MGEC__OK (see buffer_view_impl.hpp);
-     * the `if (result) { return {}; }` arm in to_string() is silent.  Both
-     * of the calls above therefore leave whatever value errc() had before.
+     * Error-notification contract: on success (including the empty result for
+     * offset >= size) to_string() does NOT touch errc().  Only a non-zero
+     * initByBuffer error writes *errc() and, with exceptions enabled, throws
+     * via throw_errc(); the tested calls above succeed, so errc stays put.
      * Pin that here so a future change to the error contract is noticed.
      */
     memepp::set_errc(MGEC__OK);
@@ -488,4 +493,187 @@ TEST_CASE("buffer_storage_t::user degrades to large",
     memepp::buffer shared = bv.to_shared_storage();
     REQUIRE(shared.size() == 4);
     REQUIRE(shared.at(3) == 'r');
+}
+
+// ============================================================================
+// R04: to_string beyond the small-buffer capacity
+// ============================================================================
+//
+// MemeStringStack_initByBuffer() copies lengths <= the small limit through
+// the small-string branch (works for every source tier), but above the limit
+// it dispatches on the source storage type.  A buffer_view is usually
+// view_unsafe(9) (raw pointers, medium strings, variable_buffer, string_view),
+// and the switch has no view case: it returns MGEC__OPNOTSUPP and
+// buffer_view::to_string() silently returns an empty string.
+
+namespace {
+
+size_t small_byte_limit()
+{
+    return static_cast<size_t>(MemeStringOption_getStorageSmallLimit());
+}
+
+std::vector<uint8_t> pattern_bytes(size_t _size)
+{
+    std::vector<uint8_t> bytes(_size);
+    for (size_t i = 0; i < _size; ++i)
+        bytes[i] = static_cast<uint8_t>('a' + (i % 26));
+    return bytes;
+}
+
+void require_view_to_string_bytes(const memepp::buffer_view& _view,
+                                  const uint8_t* _expected, size_t _expected_size,
+                                  memepp::buffer_view::size_type _front_offset = 0)
+{
+    memepp::string result = _view.to_string(_front_offset);
+    REQUIRE(result.size() == static_cast<memepp::string::size_type>(_expected_size));
+    REQUIRE(std::memcmp(result.data(), _expected, _expected_size) == 0);
+}
+
+} // namespace
+
+TEST_CASE("buffer_view to_string from raw bytes at small limit - 1 (R04)",
+          "[buffer_view][storage]")
+{
+    const size_t limit = small_byte_limit();
+    REQUIRE(limit > 1);
+    const std::vector<uint8_t> raw = pattern_bytes(limit - 1);
+    memepp::buffer_view bv(raw.data(),
+        static_cast<memepp::buffer_view::size_type>(raw.size()));
+    REQUIRE(bv.storage_type() == memepp::buffer_storage_t::view_unsafe);
+    require_view_to_string_bytes(bv, raw.data(), raw.size());
+}
+
+TEST_CASE("buffer_view to_string from raw bytes at small limit (R04)",
+          "[buffer_view][storage]")
+{
+    const size_t limit = small_byte_limit();
+    const std::vector<uint8_t> raw = pattern_bytes(limit);
+    memepp::buffer_view bv(raw.data(),
+        static_cast<memepp::buffer_view::size_type>(raw.size()));
+    REQUIRE(bv.storage_type() == memepp::buffer_storage_t::view_unsafe);
+    require_view_to_string_bytes(bv, raw.data(), raw.size());
+}
+
+TEST_CASE("buffer_view to_string from raw bytes just past small limit (R04)",
+          "[buffer_view][storage]")
+{
+    const size_t limit = small_byte_limit();
+    const std::vector<uint8_t> raw = pattern_bytes(limit + 1);
+    memepp::buffer_view bv(raw.data(),
+        static_cast<memepp::buffer_view::size_type>(raw.size()));
+    REQUIRE(bv.storage_type() == memepp::buffer_storage_t::view_unsafe);
+    require_view_to_string_bytes(bv, raw.data(), raw.size());
+}
+
+TEST_CASE("buffer_view to_string from raw bytes at small limit + 11 (32 B on x64) (R04)",
+          "[buffer_view][storage]")
+{
+    const size_t limit = small_byte_limit();
+    const std::vector<uint8_t> raw = pattern_bytes(limit + 11);
+    memepp::buffer_view bv(raw.data(),
+        static_cast<memepp::buffer_view::size_type>(raw.size()));
+    require_view_to_string_bytes(bv, raw.data(), raw.size());
+}
+
+TEST_CASE("buffer_view to_string from raw bytes at small limit + 107 (128 B on x64) (R04)",
+          "[buffer_view][storage]")
+{
+    const size_t limit = small_byte_limit();
+    const std::vector<uint8_t> raw = pattern_bytes(limit + 107);
+    memepp::buffer_view bv(raw.data(),
+        static_cast<memepp::buffer_view::size_type>(raw.size()));
+    require_view_to_string_bytes(bv, raw.data(), raw.size());
+}
+
+TEST_CASE("buffer_view to_string with front_offset leaving more than small limit (R04)",
+          "[buffer_view][storage]")
+{
+    const size_t limit = small_byte_limit();
+    const std::vector<uint8_t> raw = pattern_bytes(limit + 11);
+    memepp::buffer_view bv(raw.data(),
+        static_cast<memepp::buffer_view::size_type>(raw.size()));
+    /* offset 10 leaves limit + 1 bytes (past the small limit). */
+    require_view_to_string_bytes(bv, raw.data() + 10, raw.size() - 10, 10);
+}
+
+TEST_CASE("buffer_view to_string with front_offset leaving exactly small limit (R04)",
+          "[buffer_view][storage]")
+{
+    const size_t limit = small_byte_limit();
+    const std::vector<uint8_t> raw = pattern_bytes(limit + 11);
+    memepp::buffer_view bv(raw.data(),
+        static_cast<memepp::buffer_view::size_type>(raw.size()));
+    /* offset 11 leaves exactly limit bytes (small branch, works today). */
+    require_view_to_string_bytes(bv, raw.data() + 11, limit, 11);
+}
+
+TEST_CASE("buffer_view to_string with negative front_offset beyond small limit (R04)",
+          "[buffer_view][storage]")
+{
+    const size_t limit = small_byte_limit();
+    const std::vector<uint8_t> raw = pattern_bytes(limit + 11);
+    memepp::buffer_view bv(raw.data(),
+        static_cast<memepp::buffer_view::size_type>(raw.size()));
+    /* A negative offset is clamped to 0 -> the whole limit + 11 bytes. */
+    require_view_to_string_bytes(bv, raw.data(), raw.size(), -1);
+}
+
+TEST_CASE("buffer_view to_string beyond small limit keeps embedded NUL bytes (R04)",
+          "[buffer_view][storage]")
+{
+    const size_t limit = small_byte_limit();
+    std::vector<uint8_t> raw = pattern_bytes(limit + 1);
+    raw[3] = 0x00;
+    REQUIRE(raw.back() != 0x00);
+    memepp::buffer_view bv(raw.data(),
+        static_cast<memepp::buffer_view::size_type>(raw.size()));
+    require_view_to_string_bytes(bv, raw.data(), raw.size());
+}
+
+TEST_CASE("buffer_view to_string beyond small limit strips trailing NUL bytes (R04)",
+          "[buffer_view][storage]")
+{
+    const size_t limit = small_byte_limit();
+    std::vector<uint8_t> raw = pattern_bytes(limit + 11);
+    raw[4] = 0x00;                  /* embedded NUL must be kept */
+    const size_t trailing = 3;
+    for (size_t i = 0; i < trailing; ++i)
+        raw[raw.size() - 1 - i] = 0x00;
+
+    memepp::buffer_view bv(raw.data(),
+        static_cast<memepp::buffer_view::size_type>(raw.size()));
+    const size_t expected_size = raw.size() - trailing;
+    memepp::string result = bv.to_string();
+    REQUIRE(result.size() == static_cast<memepp::string::size_type>(expected_size));
+    REQUIRE(std::memcmp(result.data(), raw.data(), expected_size) == 0);
+}
+
+TEST_CASE("buffer_view to_string from a medium string beyond small limit (R04)",
+          "[buffer_view][storage]")
+{
+    const size_t limit = small_byte_limit();
+    const std::string body(limit + 11, 'm');
+    memepp::string src(body.data(),
+        static_cast<memepp::string::size_type>(body.size()));
+    REQUIRE(src.storage_type() == memepp::string_storage_t::medium);
+
+    memepp::buffer_view bv(src);
+    REQUIRE(bv.storage_type() == memepp::buffer_storage_t::view_unsafe);
+    memepp::string result = bv.to_string();
+    REQUIRE(result.size() == static_cast<memepp::string::size_type>(body.size()));
+    REQUIRE(std::memcmp(result.data(), body.data(), body.size()) == 0);
+}
+
+TEST_CASE("buffer to_string beyond small limit still copies the whole buffer (R04)",
+          "[buffer][storage]")
+{
+    const size_t limit = small_byte_limit();
+    const std::vector<uint8_t> raw = pattern_bytes(limit + 11);
+    memepp::buffer src(raw.data(),
+        static_cast<memepp::buffer::size_type>(raw.size()));
+    REQUIRE(src.storage_type() == memepp::buffer_storage_t::large);
+    memepp::string result = src.to_string();
+    REQUIRE(result.size() == static_cast<memepp::string::size_type>(raw.size()));
+    REQUIRE(std::memcmp(result.data(), raw.data(), raw.size()) == 0);
 }

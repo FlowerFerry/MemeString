@@ -369,6 +369,15 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringStack_initByBuffer(
 		MemeStringMedium_shrinkTailZero((MemeStringMedium_t*)_out);
 		return result;
 	} break;
+	case MemeString_ImplType_view: {
+		int result = MemeStringStack_initByU8bytes(
+			_out, _object_size,
+			MemeBuffer_data(_other) + _offset, length);
+		if (result)
+			return result;
+		MemeStringImpl_shrinkTailZero(_out);
+		return 0;
+	} break;
 	case MemeString_ImplType_user:
 	case MemeString_ImplType_large: {
 

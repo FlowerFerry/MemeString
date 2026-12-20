@@ -296,16 +296,19 @@ inline namespace MMPP_NAMESPACE {
 }
 
 MEMEPP__IMPL_INLINE string buffer_view::to_string(size_type _front_offset) const
-	{
-		MemeStringStack_t stack;
-		auto result = MemeStringStack_initByBuffer(
-			&stack, MEME_STRING__OBJECT_SIZE, to_pointer(data_), _front_offset);
-		if (result) {
-			// TO_DO
-			return {};
-		}
-		return std::move(stack);
+{
+	MemeStringStack_t stack;
+	mgec_t ec = static_cast<mgec_t>(MemeStringStack_initByBuffer(
+		&stack, MEME_STRING__OBJECT_SIZE, to_pointer(data_), _front_offset));
+	if (ec) {
+		*errc() = ec;
+#if !MMOPT__EXCEPTION_DISABLED
+		throw_errc(ec);
+#endif
+		return {};
 	}
+	return std::move(stack);
+}
 
 	MEMEPP__IMPL_INLINE buffer_view::size_type buffer_view::index_of(
 		const buffer_view& _other) const MEGOPP__NOEXCEPT

@@ -251,8 +251,19 @@ MEME_API int
  * resulting byte length:
  *
  *  - Length 0 → empty small string (MemeStringStack_init()).
- *  - Length ≤ @c MMSTR__GET_SMALL_BUF_MAX_SIZE → small inline storage.
- *  - Otherwise → medium or large storage, matching @p _other's storage type.
+ *  - Length ≤ @c MMSTR__GET_SMALL_BUF_MAX_SIZE → small inline storage
+ *    (independent of @p _other's storage type, including view).
+ *  - Otherwise the source storage type selects the copy strategy:
+ *      - medium source       → a new medium buffer receives the bytes;
+ *      - large / user source → the refcounted node is shared (no copy);
+ *      - view source         → the visible byte range is copied into an owned
+ *                              small/medium/large string via
+ *                              MemeStringStack_initByU8bytes();
+ *      - unknown storage     → @c MGEC__OPNOTSUPP.
+ *
+ * In every supported case trailing null bytes of the resulting byte range
+ * are stripped (shrinking to the last non-null byte); embedded null bytes
+ * are preserved.
  *
  * @param[out] _out         Pointer to the stack object to initialize.
  *                          Must not be @c NULL.

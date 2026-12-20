@@ -202,10 +202,13 @@ inline namespace MMPP_NAMESPACE {
 	MEMEPP__IMPL_INLINE string buffer::to_string(size_type _front_offset) const
 	{
 		MemeStringStack_t stack;
-		auto result = MemeStringStack_initByBuffer(
-			&stack, MEME_STRING__OBJECT_SIZE, to_pointer(data_), _front_offset);
-		if (result) {
-			// TO_DO
+		mgec_t ec = static_cast<mgec_t>(MemeStringStack_initByBuffer(
+			&stack, MEME_STRING__OBJECT_SIZE, to_pointer(data_), _front_offset));
+		if (ec) {
+			*errc() = ec;
+#if !MMOPT__EXCEPTION_DISABLED
+			throw_errc(ec);
+#endif
 			return {};
 		}
 		return std::move(stack);
