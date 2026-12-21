@@ -413,7 +413,7 @@ buffer_span::to_buffer() const
 }
 
 MEMEPP__IMPL_INLINE buffer
-buffer_span::to_shared_storage() const noexcept
+buffer_span::to_shared_storage() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 {
     return buffer{ data_, size_, buffer_storage_t::large };
 }

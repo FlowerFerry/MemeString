@@ -190,7 +190,7 @@ inline namespace MMPP_NAMESPACE {
 #endif
 	}
 	
-	MEMEPP__IMPL_INLINE string::string(const rune& _ch) noexcept
+	MEMEPP__IMPL_INLINE string::string(const rune& _ch) MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
 		*errc() = MemeStringStack_initByU8bytes(&data_, MMSTR__OBJ_SIZE, _ch.data(), _ch.size());
 #if !MMOPT__EXCEPTION_DISABLED
@@ -435,13 +435,13 @@ inline namespace MMPP_NAMESPACE {
         return const_rune_iterator{ _it.operator->(), bytes(), bytes() + size()};
 	}
 
-	MEMEPP__IMPL_INLINE string string::to_large() const noexcept
+	MEMEPP__IMPL_INLINE string string::to_large() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
         return storage_type() == string_storage_t::large ?
             *this : string{ data(), size(), string_storage_t::large };
 	}
 
-	MEMEPP__IMPL_INLINE string string::to_large_or_user() const noexcept
+	MEMEPP__IMPL_INLINE string string::to_large_or_user() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
 		auto st = storage_type();
 		if (st == string_storage_t::large || st == string_storage_t::user)
@@ -450,7 +450,7 @@ inline namespace MMPP_NAMESPACE {
 			return string{ data(), size(), string_storage_t::large };
 	}
 
-	MEMEPP__IMPL_INLINE string string::to_shared_storage() const noexcept
+	MEMEPP__IMPL_INLINE string string::to_shared_storage() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
 		auto st = storage_type();
 		if (st == string_storage_t::large || st == string_storage_t::user)
@@ -459,7 +459,7 @@ inline namespace MMPP_NAMESPACE {
 			return string{ data(), size(), string_storage_t::large };
 	}
 
-	MEMEPP__IMPL_INLINE string string::cheap_copy() const noexcept
+	MEMEPP__IMPL_INLINE string string::cheap_copy() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
 		return storage_type() == string_storage_t::small ? *this : to_shared_storage();
 	}
@@ -1028,12 +1028,12 @@ inline namespace MMPP_NAMESPACE {
 		return MemeString_compare(to_pointer(data_), to_pointer(_other.data_));
 	}
 
-    MEMEPP__IMPL_INLINE string string::left (size_type _count) const noexcept
+    MEMEPP__IMPL_INLINE string string::left (size_type _count) const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
     {
         return substr(0, _count);
     }
 
-    MEMEPP__IMPL_INLINE string string::right(size_type _count) const noexcept
+    MEMEPP__IMPL_INLINE string string::right(size_type _count) const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
     {
 		if (MG_SYM__UNLIKELY(_count < 0))
 			return *this;
@@ -1041,7 +1041,7 @@ inline namespace MMPP_NAMESPACE {
         return substr(size() - _count, _count);
     }
     
-    MEMEPP__IMPL_INLINE string string::trim_space() const noexcept
+    MEMEPP__IMPL_INLINE string string::trim_space() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
     {
 		mmstrstk_t out;
 		mgec_t ec = *errc() = MemeStringStack_trimSpace_v2(&native_handle(), &out, sizeof(out));
@@ -1051,7 +1051,7 @@ inline namespace MMPP_NAMESPACE {
 		return ec ? string{} : string{ std::move(out) };
     }
 
-    MEMEPP__IMPL_INLINE string string::trim_left_space() const noexcept
+    MEMEPP__IMPL_INLINE string string::trim_left_space() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
     {
 		mmstrstk_t out;
 		mgec_t ec = *errc() = MemeStringStack_trimLeftSpace_v2(&native_handle(), &out, sizeof(out));
@@ -1061,7 +1061,7 @@ inline namespace MMPP_NAMESPACE {
 		return ec ? string{} : string{ std::move(out) };
     }
 
-    MEMEPP__IMPL_INLINE string string::trim_right_space() const noexcept
+    MEMEPP__IMPL_INLINE string string::trim_right_space() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
     {
 		mmstrstk_t out;
 		mgec_t ec = *errc() = MemeStringStack_trimRightSpace_v2(&native_handle(), &out, sizeof(out));
@@ -1071,7 +1071,7 @@ inline namespace MMPP_NAMESPACE {
 		return ec ? string{} : string{ std::move(out) };
     }
 
-    MEMEPP__IMPL_INLINE string string::trim_prefix(const string_view& _prefix) const noexcept
+    MEMEPP__IMPL_INLINE string string::trim_prefix(const string_view& _prefix) const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
     {
 		mmstrstk_t out;
 		mgec_t ec = *errc() = MemeStringStack_trimPrefix(
@@ -1082,7 +1082,7 @@ inline namespace MMPP_NAMESPACE {
 		return ec ? string{} : string{ std::move(out) };
     }
 
-    MEMEPP__IMPL_INLINE string string::trim_suffix(const string_view& _suffix) const noexcept
+    MEMEPP__IMPL_INLINE string string::trim_suffix(const string_view& _suffix) const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
     {
 		mmstrstk_t out;
 		mgec_t ec = *errc() = MemeStringStack_trimSuffix(
@@ -1093,7 +1093,7 @@ inline namespace MMPP_NAMESPACE {
 		return ec ? string{} : string{ std::move(out) };
     }
 
-	MEMEPP__IMPL_INLINE string string::substr(size_type _pos, size_type _count) const noexcept
+	MEMEPP__IMPL_INLINE string string::substr(size_type _pos, size_type _count) const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
 		mmstrstk_t out;
 		mgec_t ec = *errc() = MemeStringStack_mid_v2(
@@ -1104,7 +1104,7 @@ inline namespace MMPP_NAMESPACE {
 		return ec ? string{} : string{ std::move(out) };
 	}
 
-	MEMEPP__IMPL_INLINE string string::concat(const string& _other) const noexcept
+	MEMEPP__IMPL_INLINE string string::concat(const string& _other) const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
 		mmstrstk_t out;
 		mgec_t ec = *errc() = MemeStringStack_concat_v2(
@@ -1117,7 +1117,7 @@ inline namespace MMPP_NAMESPACE {
 		return ec ? string{} : string{ std::move(out) };
 	}
 
-	MEMEPP__IMPL_INLINE string string::concat(const string_view& _other) const noexcept
+	MEMEPP__IMPL_INLINE string string::concat(const string_view& _other) const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
 		mmstrstk_t out;
 		mgec_t ec = *errc() = MemeStringStack_concat_v2(
@@ -1130,7 +1130,7 @@ inline namespace MMPP_NAMESPACE {
 		return ec ? string{} : string{ std::move(out) };
 	}
 
-	MEMEPP__IMPL_INLINE string string::replace(const string_view& _from, const string_view& _to) const noexcept
+	MEMEPP__IMPL_INLINE string string::replace(const string_view& _from, const string_view& _to) const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
 		mmstrstk_t out;
 		mgec_t ec = *errc() = MemeStringStack_replace_v2(&native_handle(), 
@@ -1143,7 +1143,7 @@ inline namespace MMPP_NAMESPACE {
 		return ec ? string{} : string{ std::move(out) };
 	}
 
-	MEMEPP__IMPL_INLINE string string::replace(const string_view& _from, const string_view& _to, size_type _count) const noexcept
+	MEMEPP__IMPL_INLINE string string::replace(const string_view& _from, const string_view& _to, size_type _count) const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
 		mmstrstk_t out;
 		mgec_t ec = *errc() = MemeStringStack_replace_v2(&native_handle(), 
@@ -1161,7 +1161,7 @@ inline namespace MMPP_NAMESPACE {
 		return repeat(*this, _count);
 	}
 
-	MEMEPP__IMPL_INLINE string string::to_en_upper() const noexcept
+	MEMEPP__IMPL_INLINE string string::to_en_upper() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
 		mmstrstk_t out;
 		mgec_t ec = *errc() = MemeStringStack_toEnUpper_v2(&native_handle(), &out, sizeof(out));
@@ -1173,7 +1173,7 @@ inline namespace MMPP_NAMESPACE {
 		return ec ? string{} : string{ std::move(out) };
 	}
 
-	MEMEPP__IMPL_INLINE string string::to_en_lower() const noexcept
+	MEMEPP__IMPL_INLINE string string::to_en_lower() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
 		mmstrstk_t out;
 		mgec_t ec = *errc() = MemeStringStack_toEnLower_v2(&native_handle(), &out, sizeof(out));
@@ -1185,7 +1185,7 @@ inline namespace MMPP_NAMESPACE {
 		return ec ? string{} : string{ std::move(out) };
 	}
 
-	MEMEPP__IMPL_INLINE string string::to_valid_utf8() const noexcept
+	MEMEPP__IMPL_INLINE string string::to_valid_utf8() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
 		mmstrstk_t out;
 		mgec_t ec = *errc() = MemeStringStack_toValidUtf8_v2(&native_handle(), &out, sizeof(out));

@@ -754,7 +754,7 @@ string_span::to_string() const
 }
 
 MEMEPP__IMPL_INLINE string
-string_span::to_shared_storage() const noexcept
+string_span::to_shared_storage() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 {
 	return string{ data(), size_, string_storage_t::large };
 }

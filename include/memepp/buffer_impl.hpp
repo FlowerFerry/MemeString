@@ -220,7 +220,7 @@ inline namespace MMPP_NAMESPACE {
             *this : buffer{ data(), size(), buffer_storage_t::large };
 	}
 
-	MEMEPP__IMPL_INLINE buffer buffer::to_large_or_user() const noexcept
+	MEMEPP__IMPL_INLINE buffer buffer::to_large_or_user() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
 		auto st = storage_type();
 		if (st == buffer_storage_t::large || st == buffer_storage_t::user)
@@ -229,7 +229,7 @@ inline namespace MMPP_NAMESPACE {
 			return buffer{ data(), size(), buffer_storage_t::large };
 	}
 	
-	MEMEPP__IMPL_INLINE buffer buffer::to_shared_storage() const noexcept
+	MEMEPP__IMPL_INLINE buffer buffer::to_shared_storage() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
 		auto st = storage_type();
 		if (st == buffer_storage_t::large || st == buffer_storage_t::user)
@@ -238,7 +238,7 @@ inline namespace MMPP_NAMESPACE {
 			return buffer{ data(), size(), buffer_storage_t::large };
 	}
 
-	MEMEPP__IMPL_INLINE buffer buffer::cheap_copy() const noexcept
+	MEMEPP__IMPL_INLINE buffer buffer::cheap_copy() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
 		return storage_type() == buffer_storage_t::small ? *this : to_shared_storage();
 	}

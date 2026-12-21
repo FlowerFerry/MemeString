@@ -41,6 +41,13 @@ cmake --build build
 | `MEMESTRING_SONAME_SUFFIX_ENABLE` | `ON` | Sets the shared library's `VERSION` property (artifact name / SONAME) |
 | `MEMESTRING_DISABLE_EXCEPTIONS` | `OFF` | Builds `memepp` in the `errc` (no-exception) mode |
 
+With `MEMESTRING_DISABLE_EXCEPTIONS=OFF`, failure-reporting `memepp` APIs such as
+`string::concat`, `string::replace` and the `trim_*` family are not `noexcept`:
+a non-zero `mgec_t` from the C layer is raised through `throw_errc()` as
+`bad_alloc` / `errc_except` and can be caught by the caller. With `ON`,
+`throw_errc()` is compiled out, those APIs keep their `noexcept` specification
+and report failure through the returned empty object plus `errc()`.
+
 The first configure needs to fetch **Catch2 v2.13.9** and **minunit**. If
 `deps/Catch2-v2.13.9` and `unit_test/meme_unittest/deps/minunit` are already
 populated, configure offline with `-DFETCHCONTENT_FULLY_DISCONNECTED=ON`.

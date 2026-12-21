@@ -2,10 +2,18 @@
 
 #include <memepp/errc.hpp>
 
+#include <memepp/string.hpp>
+#include <memepp/string_view.hpp>
+#include <memepp/buffer.hpp>
+#include <memepp/buffer_view.hpp>
+#include <memepp/string_span.hpp>
+#include <memepp/buffer_span.hpp>
+
 #include <mego/err/ec.h>
 
 #include <cstring>
 #include <thread>
+#include <utility>
 
 // ============================================================================
 // memepp errc: the thread-local error slot (set_errc / get_errc) and the
@@ -186,3 +194,97 @@ TEST_CASE("memepp bad_alloc default what", "[errc][throw]")
 }
 
 #endif // !MMOPT__EXCEPTION_DISABLED
+
+// ---------------------------------------------------------------------------
+// Exception specifications of failure-reporting interfaces.
+//
+// When exceptions are enabled (MMOPT__EXCEPTION_DISABLED == 0) these functions
+// call throw_errc() and therefore must NOT be noexcept; otherwise a C-layer
+// allocation failure would call std::terminate() instead of being catchable.
+// With exceptions disabled throw_errc() is not compiled and the functions keep
+// noexcept.
+// ---------------------------------------------------------------------------
+
+TEST_CASE("memepp failure-reporting interfaces follow exception build mode",
+          "[errc][noexcept]")
+{
+    constexpr bool kExpectNoexcept = (MMOPT__EXCEPTION_DISABLED != 0);
+
+    // string: direct throw_errc() paths
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string&>()
+        .concat(std::declval<const memepp::string&>())) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string&>()
+        .concat(std::declval<const memepp::string_view&>())) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string&>()
+        .replace(std::declval<const memepp::string_view&>(),
+                 std::declval<const memepp::string_view&>())) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string&>()
+        .substr(0, 1)) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string&>()
+        .trim_space()) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string&>()
+        .trim_left_space()) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string&>()
+        .trim_right_space()) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string&>()
+        .trim_prefix(std::declval<const memepp::string_view&>())) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string&>()
+        .trim_suffix(std::declval<const memepp::string_view&>())) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string&>()
+        .to_en_upper()) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string&>()
+        .to_en_lower()) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string&>()
+        .to_valid_utf8()) == kExpectNoexcept);
+
+    // string: constructors / outer noexcept wrappers
+    STATIC_REQUIRE(noexcept(memepp::string(std::declval<const memepp::rune&>())) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string&>()
+        .to_large()) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string&>()
+        .to_large_or_user()) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string&>()
+        .to_shared_storage()) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string&>()
+        .cheap_copy()) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string&>()
+        .left(1)) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string&>()
+        .right(1)) == kExpectNoexcept);
+
+    // string_view: direct throw_errc() paths and outer wrappers
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string_view&>()
+        .replace(std::declval<const memepp::string_view&>(),
+                 std::declval<const memepp::string_view&>())) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string_view&>()
+        .to_en_upper()) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string_view&>()
+        .to_en_lower()) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string_view&>()
+        .to_large()) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string_view&>()
+        .to_large_or_user()) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string_view&>()
+        .to_shared_storage()) == kExpectNoexcept);
+
+    // string_view: non-throwing helpers remain noexcept in both modes
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string_view&>()
+        .trim_space()));
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string_view&>()
+        .to_valid_utf8()));
+
+    // buffer / buffer_view / spans: outer noexcept wrappers that construct
+    // owning objects through the throwing constructors
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::buffer&>()
+        .to_large_or_user()) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::buffer&>()
+        .to_shared_storage()) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::buffer&>()
+        .cheap_copy()) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::buffer_view&>()
+        .to_shared_storage()) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::string_span&>()
+        .to_shared_storage()) == kExpectNoexcept);
+    STATIC_REQUIRE(noexcept(std::declval<const memepp::buffer_span&>()
+        .to_shared_storage()) == kExpectNoexcept);
+}

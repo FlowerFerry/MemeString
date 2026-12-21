@@ -286,7 +286,7 @@ inline namespace MMPP_NAMESPACE {
 		return stack;
 	}
 	
-	MEMEPP__IMPL_INLINE buffer buffer_view::to_shared_storage() const noexcept
+	MEMEPP__IMPL_INLINE buffer buffer_view::to_shared_storage() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 {
 	auto st = storage_type();
 	if (st == buffer_storage_t::large || st == buffer_storage_t::user)

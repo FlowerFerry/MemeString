@@ -7,6 +7,7 @@
 #include "meme/unsafe/string_view.h"
 #include "memepp/rune_fwd.hpp"
 #include "memepp/string_fwd.hpp"
+#include "memepp/predef/macro_option.hpp"
 #include "memepp/buffer_fwd.hpp"
 #include "memepp/string_view_fwd.hpp"
 #include "memepp/string_builder_fwd.hpp"
@@ -68,7 +69,7 @@ inline namespace MMPP_NAMESPACE {
 		string(const char8_t* _utf8, size_type _size);
 		string(const char8_t* _utf8, size_type _size, string_storage_t _suggest);
 #endif
-		string(const rune& _ch) noexcept;
+		string(const rune& _ch) MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
         string(const string_builder& _builder);
 		//string(size_type _count, char _ch);
 
@@ -135,11 +136,11 @@ inline namespace MMPP_NAMESPACE {
         const_rune_iterator to_rune_iterator(size_type _pos) const noexcept;
         const_rune_iterator to_rune_iterator(const const_iterator& _it) const noexcept;
 
-        string to_large() const noexcept;
-		string to_large_or_user() const noexcept;
-		string to_shared_storage() const noexcept;
+        string to_large() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
+		string to_large_or_user() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
+		string to_shared_storage() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
 
-		string cheap_copy() const noexcept;
+		string cheap_copy() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
 
 		void swap(string& _other) noexcept;
 
@@ -288,10 +289,10 @@ inline namespace MMPP_NAMESPACE {
 		template<typename _Func>
         size_type rune_foreach(_Func&& _func) const noexcept;
 
-		string to_en_upper() const noexcept;
-		string to_en_lower() const noexcept;
+		string to_en_upper() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
+		string to_en_lower() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
 
-		string to_valid_utf8() const noexcept;
+		string to_valid_utf8() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
 
 		//! Reverse the string by UTF-8 rune order.  Empty string on invalid UTF-8.
 		string reverse() const;
@@ -302,27 +303,27 @@ inline namespace MMPP_NAMESPACE {
         template<typename _Func>
         string trim_if_rune(_Func&& _func) const;
         
-        string trim_space() const noexcept;
-        string trim_left_space() const noexcept;
-        string trim_right_space() const noexcept;
+        string trim_space() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
+        string trim_left_space() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
+        string trim_right_space() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
 
-        string trim_prefix(const string_view& _prefix) const noexcept;
-        string trim_suffix(const string_view& _suffix) const noexcept;
+        string trim_prefix(const string_view& _prefix) const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
+        string trim_suffix(const string_view& _suffix) const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
 
-        string left (size_type _count) const noexcept;
-        string right(size_type _count) const noexcept;
+        string left (size_type _count) const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
+        string right(size_type _count) const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
         
 		//! @brief Returns a substring of this string.
 		//! @param _pos The position of the first character to copy.
 		//! @param _count The number of characters to copy.
 		//! @returns A substring of this string.
-        string substr(size_type _pos = 0, size_type _count = npos) const noexcept;
+        string substr(size_type _pos = 0, size_type _count = npos) const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
 
-        string concat(const string& _other) const noexcept;
-        string concat(const string_view& _other) const noexcept;
+        string concat(const string& _other) const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
+        string concat(const string_view& _other) const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
 
-        string replace(const string_view& _from, const string_view& _to) const noexcept;
-        string replace(const string_view& _from, const string_view& _to, size_type _count) const noexcept;
+        string replace(const string_view& _from, const string_view& _to) const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
+        string replace(const string_view& _from, const string_view& _to, size_type _count) const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
 		
 		string repeat(size_type _count) const;
 

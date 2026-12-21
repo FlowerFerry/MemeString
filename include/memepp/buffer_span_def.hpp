@@ -7,9 +7,11 @@
 
 #include "memepp/buffer_span_fwd.hpp"
 #include "memepp/buffer_fwd.hpp"
+#include "memepp/predef/macro_option.hpp"
 #include "memepp/variable_buffer_fwd.hpp"
 #include "memepp/buffer_view_fwd.hpp"
 #include "memepp/string_fwd.hpp"
+#include "memepp/predef/macro_option.hpp"
 #include "memepp/string_span_fwd.hpp"
 
 #include <megopp/predef/keyword/noexcept.h>
@@ -110,7 +112,7 @@ inline namespace MMPP_NAMESPACE {
 		// --- conversion ---
 
 		buffer to_buffer() const;
-		buffer to_shared_storage() const noexcept;
+		buffer to_shared_storage() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
 		string to_string() const;
 		variable_buffer to_variable_buffer() const;
 

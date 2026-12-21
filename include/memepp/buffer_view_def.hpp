@@ -7,6 +7,7 @@
 #include "memepp/buffer_view_fwd.hpp"
 
 #include "memepp/buffer_fwd.hpp"
+#include "memepp/predef/macro_option.hpp"
 #include "memepp/string_fwd.hpp"
 #include "memepp/string_view_fwd.hpp"
 #include "memepp/variable_buffer_fwd.hpp"
@@ -86,7 +87,7 @@ inline namespace MMPP_NAMESPACE {
 		const_iterator cend() const MEGOPP__NOEXCEPT;
 
 		buffer to_buffer() const;
-		buffer to_shared_storage() const noexcept;
+		buffer to_shared_storage() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
 		string to_string(size_type _front_offset = 0) const;
 
 		size_type index_of(const buffer_view& _other) const MEGOPP__NOEXCEPT;

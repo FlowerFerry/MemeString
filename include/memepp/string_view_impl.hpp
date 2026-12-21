@@ -480,13 +480,13 @@ inline namespace MMPP_NAMESPACE {
 		return string { reinterpret_cast<MemeStringStack_t&&>(stack) };
 	}
 
-	MEMEPP__IMPL_INLINE string string_view::to_large() const noexcept
+	MEMEPP__IMPL_INLINE string string_view::to_large() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
         return storage_type() == string_storage_t::large ?
             to_string() : string{ data(), size(), string_storage_t::large };
 	}
 
-	MEMEPP__IMPL_INLINE string string_view::to_large_or_user() const noexcept
+	MEMEPP__IMPL_INLINE string string_view::to_large_or_user() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
 		auto st = storage_type();
 		if (st == string_storage_t::large || st == string_storage_t::user)
@@ -495,7 +495,7 @@ inline namespace MMPP_NAMESPACE {
 			return string{ data(), size(), string_storage_t::large };
 	}
 
-	MEMEPP__IMPL_INLINE string string_view::to_shared_storage() const noexcept
+	MEMEPP__IMPL_INLINE string string_view::to_shared_storage() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
 		auto st = storage_type();
 		if (st == string_storage_t::large || st == string_storage_t::user)
@@ -1008,7 +1008,7 @@ inline namespace MMPP_NAMESPACE {
 		return cut_suffix(string_view{ _suffix });
 	}
 
-	MEMEPP__IMPL_INLINE string string_view::to_en_upper() const noexcept
+	MEMEPP__IMPL_INLINE string string_view::to_en_upper() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
 		mmstrstk_t out;
 		mgec_t ec = *errc() = MemeStringStack_toEnUpper_v2(&native_handle(), &out, sizeof(out));
@@ -1020,7 +1020,7 @@ inline namespace MMPP_NAMESPACE {
 		return ec ? string{} : string{ std::move(out) };
 	}
 
-	MEMEPP__IMPL_INLINE string string_view::to_en_lower() const noexcept
+	MEMEPP__IMPL_INLINE string string_view::to_en_lower() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
 		mmstrstk_t out;
 		mgec_t ec = *errc() = MemeStringStack_toEnLower_v2(&native_handle(), &out, sizeof(out));
@@ -1131,7 +1131,7 @@ inline namespace MMPP_NAMESPACE {
         return string_view(data() + _pos, _count);
 	}
 
-	MEMEPP__IMPL_INLINE string string_view::replace(const string_view& _from, const string_view& _to) const noexcept
+	MEMEPP__IMPL_INLINE string string_view::replace(const string_view& _from, const string_view& _to) const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
 		mmstrstk_t out;
 		mgec_t ec = *errc() = MemeStringStack_replace_v2(&native_handle(), 
@@ -1144,7 +1144,7 @@ inline namespace MMPP_NAMESPACE {
 		return ec ? string{} : string{ std::move(out) };
 	}
 
-	MEMEPP__IMPL_INLINE string string_view::replace(const string_view& _from, const string_view& _to, size_type _count) const noexcept
+	MEMEPP__IMPL_INLINE string string_view::replace(const string_view& _from, const string_view& _to, size_type _count) const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS
 	{
 		mmstrstk_t out;
 		mgec_t ec = *errc() = MemeStringStack_replace_v2(&native_handle(), 

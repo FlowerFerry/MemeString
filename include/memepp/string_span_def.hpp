@@ -6,6 +6,7 @@
 #include <meme/string_fwd.h>
 
 #include "memepp/string_fwd.hpp"
+#include "memepp/predef/macro_option.hpp"
 #include "memepp/string_view_def.hpp"
 #include "memepp/string_span_fwd.hpp"
 #include "memepp/iterator.hpp"
@@ -170,7 +171,7 @@ inline namespace MMPP_NAMESPACE {
 		// --- conversion ---
 
 		string to_string() const;
-		string to_shared_storage() const noexcept;
+		string to_shared_storage() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
 		memepp::string_ref to_string_ref() const MEGOPP__NOEXCEPT;
 
 	private:

@@ -6,6 +6,7 @@
 #include "meme/buffer_fwd.h"
 #include "memepp/buffer_fwd.hpp"
 #include "memepp/string_fwd.hpp"
+#include "memepp/predef/macro_option.hpp"
 
 #include "megopp/predef/keyword/noexcept.h"
 
@@ -73,10 +74,10 @@ inline namespace MMPP_NAMESPACE {
 		void swap(buffer& _other) MEGOPP__NOEXCEPT;
 		string to_string(size_type _front_offset = 0) const;
 		buffer to_large() const;
-		buffer to_large_or_user() const noexcept;
-		buffer to_shared_storage() const noexcept;
+		buffer to_large_or_user() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
+		buffer to_shared_storage() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
 
-		buffer cheap_copy() const noexcept;
+		buffer cheap_copy() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
 		
 		void reset();
 

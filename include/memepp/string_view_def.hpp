@@ -6,6 +6,7 @@
 #include "meme/string.h"
 #include "meme/unsafe/string_view.h"
 #include "memepp/string_fwd.hpp"
+#include "memepp/predef/macro_option.hpp"
 #include "memepp/string_view_fwd.hpp"
 #include "memepp/string_builder_fwd.hpp"
 #include "megopp/predef/keyword/noexcept.h"
@@ -115,9 +116,9 @@ inline namespace MMPP_NAMESPACE {
 		const_rune_iterator to_rune_iterator(const const_iterator& _it) const noexcept;
 
 		string to_string() const;
-        string to_large () const noexcept;
-		string to_large_or_user() const noexcept;
-		string to_shared_storage() const noexcept;
+        string to_large () const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
+		string to_large_or_user() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
+		string to_shared_storage() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
 
 		size_type count(const string_view& _str,
 			case_sensit_t _cs = case_sensit_t::all_sensitive) const noexcept;
@@ -221,8 +222,8 @@ inline namespace MMPP_NAMESPACE {
 		std::tuple<string_view, bool> cut_suffix(const string_view& _suffix) const noexcept;
 		std::tuple<string_view, bool> cut_suffix(const char* _suffix) const noexcept;
 
-		string to_en_upper() const noexcept;
-		string to_en_lower() const noexcept;
+		string to_en_upper() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
+		string to_en_lower() const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
 
 		string_view to_valid_utf8() const noexcept;
 
@@ -243,8 +244,8 @@ inline namespace MMPP_NAMESPACE {
 
         string_view substr(size_type _pos = 0, size_type _count = npos) const noexcept;
 
-		string replace(const string_view& _from, const string_view& _to) const noexcept;
-		string replace(const string_view& _from, const string_view& _to, size_type _count) const noexcept;
+		string replace(const string_view& _from, const string_view& _to) const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
+		string replace(const string_view& _from, const string_view& _to, size_type _count) const MEMEPP_NOEXCEPT_IF_NO_EXCEPTIONS;
 
 		string repeat(size_type _count) const;
 
