@@ -28,6 +28,9 @@ MEME_STDCALL MemeVariableBufferStack_initByOther(
 	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
 		return MGEC__INVAL;
 
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkObjFootprint((mmstr_cptr_t)_other)))
+		return MGEC__OPNOTSUPP;
+
 	switch (MMSTR__GET_IMPLTYPE((mmstr_cptr_t)_other)) 
 	{
 	case MemeString_ImplType_small: {

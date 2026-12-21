@@ -102,8 +102,13 @@ MEME_API mgec_t MEME_STDCALL
 {
     assert(_obj != NULL && MemeVariantStack_init != NULL);
 
-    memset(_obj, 0, _object_size);
-    ((mmvar_ptr_t)_obj)->reg_size = (mmbyte_t)(_object_size / (sizeof(void*)));
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
+    /* Write only this build's own footprint; bytes beyond it belong to the
+     * caller's larger buffer and must stay untouched. */
+    memset(_obj, 0, MMVAR__OBJ_SIZE);
+    ((mmvar_ptr_t)_obj)->reg_size = MMVAR__OBJ_REG_SIZE;
     
     return MGEC__OK;
 }
@@ -116,11 +121,17 @@ MEME_API mgec_t MEME_STDCALL
 
     assert(_obj != NULL && MemeVariantStack_initByOther != NULL);
 
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
     if (MEGO_SYMBOL__UNLIKELY(_var == NULL))
     {
         MemeVariantStack_init(_obj, _object_size);
         return MGEC__INVAL;
     }
+
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkObjFootprint(_var)))
+        return MGEC__OPNOTSUPP;
 
     switch (_var->type)
     {
@@ -144,8 +155,8 @@ MEME_API mgec_t MEME_STDCALL
     if (_var->type > MMMETA_TYPID__USER)
         return MGEC__OPNOTSUPP;
 
-    memcpy(_obj, _var, _object_size);
-    ((mmvar_ptr_t)_obj)->reg_size = (mmbyte_t)(_object_size / (sizeof(void*)));
+    memcpy(_obj, _var, MMVAR__OBJ_SIZE);
+    ((mmvar_ptr_t)_obj)->reg_size = MMVAR__OBJ_REG_SIZE;
     
     return MGEC__OK;
 }
@@ -158,13 +169,23 @@ MEME_API mgec_t MEME_STDCALL
 
     assert(_obj != NULL && MemeVariantStack_initByMove != NULL);
 
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
+    if (MEGO_SYMBOL__UNLIKELY(_var == NULL))
+    {
+        MemeVariantStack_init(_obj, _object_size);
+        return MGEC__INVAL;
+    }
+
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkObjFootprint((mmvar_cptr_t)_var)))
+        return MGEC__OPNOTSUPP;
+
     result = MemeVariantStack_init(_obj, _object_size);
     if (MEGO_SYMBOL__LIKELY(result != MGEC__OK))
         return result;
 
-    if (MEGO_SYMBOL__UNLIKELY(_var == NULL))
-        return MGEC__INVAL;
-    return MemeVariantStack_swap(_obj, _var, _object_size);
+    return MemeVariantStack_swap(_obj, _var, MMVAR__OBJ_SIZE);
 }
 
 MEME_API mgec_t MEME_STDCALL
@@ -176,7 +197,10 @@ MEME_API mgec_t MEME_STDCALL
 
     assert(_obj != NULL && MemeVariantStack_initByByte != NULL);
 
-    obj->reg_size = (mmbyte_t)(_object_size / (sizeof(void*)));
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
+    obj->reg_size = MMVAR__OBJ_REG_SIZE;
     obj->type     = MMMETA_TYPID__BYTE;
     obj->d.b      = _val;
     obj->non_null = 1;
@@ -192,7 +216,10 @@ MEME_API mgec_t MEME_STDCALL
 
     assert(_obj != NULL && MemeVariantStack_initByChar != NULL);
 
-    obj->reg_size = (mmbyte_t)(_object_size / (sizeof(void*)));
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
+    obj->reg_size = MMVAR__OBJ_REG_SIZE;
     obj->type     = MMMETA_TYPID__CHAR;
     obj->d.c      = _val;
     obj->non_null = 1;
@@ -208,7 +235,10 @@ MEME_API mgec_t MEME_STDCALL
 
     assert(_obj != NULL && MemeVariantStack_initByWChar != NULL);
 
-    obj->reg_size = (mmbyte_t)(_object_size / (sizeof(void*)));
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
+    obj->reg_size = MMVAR__OBJ_REG_SIZE;
     obj->type     = MMMETA_TYPID__WCHAR;
     obj->d.wc     = _val;
     obj->non_null = 1;
@@ -224,7 +254,10 @@ MEME_API mgec_t MEME_STDCALL
 
     assert(_obj != NULL && MemeVariantStack_initByInt64 != NULL);
 
-    obj->reg_size = (mmbyte_t)(_object_size / (sizeof(void*)));
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
+    obj->reg_size = MMVAR__OBJ_REG_SIZE;
     obj->type     = MMMETA_TYPID__INT64;
     obj->d.i64    = _val;
     obj->non_null = 1;
@@ -240,7 +273,10 @@ MEME_API mgec_t MEME_STDCALL
 
     assert(_obj != NULL && MemeVariantStack_initByUInt64 != NULL);
 
-    obj->reg_size = (mmbyte_t)(_object_size / (sizeof(void*)));
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
+    obj->reg_size = MMVAR__OBJ_REG_SIZE;
     obj->type     = MMMETA_TYPID__UINT64;
     obj->d.u64    = _val;
     obj->non_null = 1;
@@ -256,7 +292,10 @@ MEME_API mgec_t MEME_STDCALL
 
     assert(_obj != NULL && MemeVariantStack_initByDouble != NULL);
 
-    obj->reg_size = (mmbyte_t)(_object_size / (sizeof(void*)));
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
+    obj->reg_size = MMVAR__OBJ_REG_SIZE;
     obj->type     = MMMETA_TYPID__DOUBLE;
     obj->d.d      = _val;
     obj->non_null = 1;
@@ -273,11 +312,14 @@ MEME_API mgec_t MEME_STDCALL
     assert(_obj != NULL && MemeVariantStack_initByString != NULL);
     assert(_val != NULL && MemeVariantStack_initByString != NULL);
 
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
     result = MemeStringStack_initByOther(&(obj->d.str), MMSTR__OBJ_SIZE, _val);
     if (MEGO_SYMBOL__UNLIKELY(result != MGEC__OK))
         return result;
 
-    obj->reg_size = (mmbyte_t)(_object_size / (sizeof(void*)));
+    obj->reg_size = MMVAR__OBJ_REG_SIZE;
     obj->type     = MMMETA_TYPID__STRING;
     obj->non_null = 1;
     return MGEC__OK;
@@ -293,12 +335,15 @@ MEME_API mgec_t MEME_STDCALL
     assert(_obj != NULL && MemeVariantStack_initByBuffer != NULL);
     assert(_val != NULL && MemeVariantStack_initByBuffer != NULL);
 
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
     result = MemeBufferStack_initByOther(
         &(obj->d.buf), MMSTR__OBJ_SIZE, (const mmbufstk_t*)_val);
     if (MEGO_SYMBOL__UNLIKELY(result != MGEC__OK))
         return result;
 
-    obj->reg_size = (mmbyte_t)(_object_size / (sizeof(void*)));
+    obj->reg_size = MMVAR__OBJ_REG_SIZE;
     obj->type     = MMMETA_TYPID__BUFFER;
     obj->non_null = 1;
     return MGEC__OK;
@@ -314,12 +359,15 @@ MEME_API mgec_t MEME_STDCALL
     assert(_obj != NULL && MemeVariantStack_initByVariableBuffer != NULL);
     assert(_val != NULL && MemeVariantStack_initByVariableBuffer != NULL);
 
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
     result = MemeVariableBufferStack_initByOther(
         &(obj->d.vb), MMSTR__OBJ_SIZE, (const mmvbstk_t*)_val);
     if (MEGO_SYMBOL__UNLIKELY(result != MGEC__OK))
         return result;
 
-    obj->reg_size = (mmbyte_t)(_object_size / (sizeof(void*)));
+    obj->reg_size = MMVAR__OBJ_REG_SIZE;
     obj->type     = MMMETA_TYPID__VARBUF;
     obj->non_null = 1;
     return MGEC__OK;
@@ -335,7 +383,10 @@ MEME_API mgec_t MEME_STDCALL
     assert(_obj != NULL && MemeVariantStack_initByRune != NULL);
     assert(_val != NULL && MemeVariantStack_initByRune != NULL);
 
-    obj->reg_size = (mmbyte_t)(_object_size / (sizeof(void*)));
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
+    obj->reg_size = MMVAR__OBJ_REG_SIZE;
     obj->type     = MMMETA_TYPID__RUNE;
     obj->d.r      = *_val;
     obj->non_null = 1;
@@ -350,11 +401,17 @@ MemeVariantStack_initAndConditionalConvert(
 
     assert(_out != NULL && MemeVariantStack_initAndConditionalConvert != NULL);
 
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
     if (MEGO_SYMBOL__UNLIKELY(_other == NULL))
     {
         MemeVariantStack_init(_out, _object_size);
         return MGEC__INVAL;
     }
+
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkObjFootprint(_other)))
+        return MGEC__OPNOTSUPP;
 
     switch (_other->type)
     {
@@ -362,11 +419,11 @@ MemeVariantStack_initAndConditionalConvert(
     {
         mmvar_ptr_t var = (mmvar_ptr_t)_out;
         mgec_t   result = MemeStringStack_initAndConditionalConvert(
-            &(var->d.str), _object_size, (mmstr_cptr_t)(&(_other->d.str)));
+            &(var->d.str), MMSTR__OBJ_SIZE, (mmstr_cptr_t)(&(_other->d.str)));
         if (MEGO_SYMBOL__UNLIKELY(result != MGEC__OK))
             return result;
 
-        var->reg_size = (mmbyte_t)(_object_size / (sizeof(void*)));
+        var->reg_size = MMVAR__OBJ_REG_SIZE;
         var->type     = MMMETA_TYPID__STRING;
         var->non_null = 1;
         return MGEC__OK;
@@ -375,11 +432,11 @@ MemeVariantStack_initAndConditionalConvert(
     {
         mmvar_ptr_t var = (mmvar_ptr_t)_out;
         mgec_t   result = MemeBufferStack_initAndConditionalConvert(
-            &(var->d.buf), _object_size, (mmbuf_cptr_t)(&(_other->d.buf)));
+            &(var->d.buf), MMSTR__OBJ_SIZE, (mmbuf_cptr_t)(&(_other->d.buf)));
         if (MEGO_SYMBOL__UNLIKELY(result != MGEC__OK))
             return result;
 
-        var->reg_size = (mmbyte_t)(_object_size / (sizeof(void*)));
+        var->reg_size = MMVAR__OBJ_REG_SIZE;
         var->type     = MMMETA_TYPID__BUFFER;
         var->non_null = 1;
         return MGEC__OK;
@@ -394,7 +451,8 @@ MemeVariantStack_initAndConditionalConvert(
     if (_other->type > MMMETA_TYPID__USER)
         return MGEC__OPNOTSUPP;
 
-    memcpy(_out, _other, _object_size);
+    memcpy(_out, _other, MMVAR__OBJ_SIZE);
+    ((mmvar_ptr_t)_out)->reg_size = MMVAR__OBJ_REG_SIZE;
     return MGEC__OK;
 }
 
@@ -406,25 +464,34 @@ MEME_API mgec_t MEME_STDCALL
 
     assert(_out != NULL && "MemeVariantStack_initByDump" != NULL);
 
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
     if (MEGO_SYMBOL__UNLIKELY(_other == NULL))
     {
         MemeVariantStack_init(_out, _object_size);
         return MGEC__INVAL;
     }
 
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkObjFootprint(_other)))
+        return MGEC__OPNOTSUPP;
+
     switch (_other->type)
     {
     case MMMETA_TYPID__STRING:
     {
         mmvar_ptr_t var = (mmvar_ptr_t)_out;
+        if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkObjFootprint(
+                (mmstr_cptr_t)(&(_other->d.str)))))
+            return MGEC__OPNOTSUPP;
         mgec_t   result = MemeStringStack_initByU8bytes(
-            &(var->d.str), _object_size, 
+            &(var->d.str), MMSTR__OBJ_SIZE, 
             MemeStringImpl_byteData((mmstr_cptr_t)(&(_other->d.str))),
             MemeStringImpl_byteSize((mmstr_cptr_t)(&(_other->d.str))));
         if (MEGO_SYMBOL__UNLIKELY(result != MGEC__OK))
             return result;
 
-        var->reg_size = (mmbyte_t)(_object_size / (sizeof(void*)));
+        var->reg_size = MMVAR__OBJ_REG_SIZE;
         var->type     = MMMETA_TYPID__STRING;
         var->non_null = 1;
         return MGEC__OK;
@@ -432,14 +499,17 @@ MEME_API mgec_t MEME_STDCALL
     case MMMETA_TYPID__BUFFER:
     {
         mmvar_ptr_t var = (mmvar_ptr_t)_out;
+        if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkObjFootprint(
+                (mmstr_cptr_t)(&(_other->d.buf)))))
+            return MGEC__OPNOTSUPP;
         mgec_t   result = MemeBufferStack_initByBytes(
-            &(var->d.buf), _object_size, 
+            &(var->d.buf), MMSTR__OBJ_SIZE, 
             MemeBuffer_data((mmbuf_cptr_t)(&(_other->d.buf))),
             MemeBuffer_size((mmbuf_cptr_t)(&(_other->d.buf))));
         if (MEGO_SYMBOL__UNLIKELY(result != MGEC__OK))
             return result;
 
-        var->reg_size = (mmbyte_t)(_object_size / (sizeof(void*)));
+        var->reg_size = MMVAR__OBJ_REG_SIZE;
         var->type     = MMMETA_TYPID__BUFFER;
         var->non_null = 1;
         return MGEC__OK;
@@ -454,7 +524,8 @@ MEME_API mgec_t MEME_STDCALL
     if (_other->type > MMMETA_TYPID__USER)
         return MGEC__OPNOTSUPP;
 
-    memcpy(_out, _other, _object_size);
+    memcpy(_out, _other, MMVAR__OBJ_SIZE);
+    ((mmvar_ptr_t)_out)->reg_size = MMVAR__OBJ_REG_SIZE;
     return MGEC__OK;
 }
 
@@ -465,6 +536,9 @@ MEME_API mgec_t MEME_STDCALL
     mmvar_ptr_t obj = (mmvar_ptr_t)_obj;
 
     assert(_obj != NULL && MemeVariantStack_unInit != NULL);
+
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkObjFootprint((mmvar_cptr_t)_obj)))
+        return MGEC__OPNOTSUPP;
 
     switch (obj->type)
     {
@@ -496,6 +570,12 @@ MEME_API mgec_t MEME_STDCALL
     if (MEGO_SYMBOL__UNLIKELY(_var == NULL))
         return MGEC__INVAL;
 
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkObjFootprint(_var)))
+        return MGEC__OPNOTSUPP;
+
     result = MemeVariantStack_unInit(_obj, _object_size);
     if (MEGO_SYMBOL__UNLIKELY(result != MGEC__OK))
         return result;
@@ -516,7 +596,7 @@ MEME_API mgec_t MEME_STDCALL
     };
     }
 
-    memcpy(_obj, _var, _object_size);
+    memcpy(_obj, _var, MMVAR__OBJ_SIZE);
     return MGEC__OK;
 }
 
@@ -530,9 +610,16 @@ MEME_API mgec_t MEME_STDCALL
     assert(_lhs != NULL && MemeVariantStack_swap != NULL);
     assert(_rhs != NULL && MemeVariantStack_swap != NULL);
 
-    memcpy(&temp,  _lhs, _object_size);
-    memcpy( _lhs,  _rhs, _object_size);
-    memcpy( _rhs, &temp, _object_size);
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkObjFootprint((mmvar_cptr_t)_lhs) ||
+                             MemeVariantImpl_checkObjFootprint((mmvar_cptr_t)_rhs)))
+        return MGEC__OPNOTSUPP;
+
+    memcpy(&temp,  _lhs, MMVAR__OBJ_SIZE);
+    memcpy( _lhs,  _rhs, MMVAR__OBJ_SIZE);
+    memcpy( _rhs, &temp, MMVAR__OBJ_SIZE);
     return MGEC__OK;
 }
 
@@ -542,6 +629,9 @@ MEME_API mgec_t MEME_STDCALL
 {
     mgec_t result = MGEC__OK;
     assert(_obj != NULL && MemeVariantStack_reset != NULL);
+
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
 
     result = MemeVariantStack_unInit(_obj, _object_size);
     if (MEGO_SYMBOL__UNLIKELY(result != MGEC__OK))
@@ -930,6 +1020,9 @@ MEME_API mgec_t MEME_STDCALL
 
     assert(_obj != NULL && MemeVariantStack_setByte != NULL);
 
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
     result = MemeVariantStack_unInit(_obj, _object_size);
     if (MEGO_SYMBOL__UNLIKELY(result != MGEC__OK))
         return result;
@@ -946,6 +1039,9 @@ MEME_API mgec_t MEME_STDCALL
 
     assert(_obj != NULL && MemeVariantStack_setChar != NULL);
 
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
     result = MemeVariantStack_unInit(_obj, _object_size);
     if (MEGO_SYMBOL__UNLIKELY(result != MGEC__OK))
         return result;
@@ -961,6 +1057,9 @@ MEME_API mgec_t MEME_STDCALL
     mmvar_ptr_t obj = (mmvar_ptr_t)_obj;
 
     assert(_obj != NULL && MemeVariantStack_setWChar != NULL);
+
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
 
     result = MemeVariantStack_unInit(_obj, _object_size);
     if (MEGO_SYMBOL__UNLIKELY(result != MGEC__OK))
@@ -979,6 +1078,9 @@ MemeVariantStack_setInt(
 
     assert(_obj != NULL && MemeVariantStack_setInt != NULL);
 
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
     result = MemeVariantStack_unInit(_obj, _object_size);
     if (MEGO_SYMBOL__UNLIKELY(result != MGEC__OK))
         return result;
@@ -996,6 +1098,9 @@ MemeVariantStack_setUInt(
 
     assert(_obj != NULL && MemeVariantStack_setUInt != NULL);
 
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
     result = MemeVariantStack_unInit(_obj, _object_size);
     if (MEGO_SYMBOL__UNLIKELY(result != MGEC__OK))
         return result;
@@ -1011,6 +1116,9 @@ MEME_API mgec_t MEME_STDCALL
     mmvar_ptr_t obj = (mmvar_ptr_t)_obj;
 
     assert(_obj != NULL && MemeVariantStack_setInt64 != NULL);
+
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
 
     result = MemeVariantStack_unInit(_obj, _object_size);
     if (MEGO_SYMBOL__UNLIKELY(result != MGEC__OK))
@@ -1028,6 +1136,9 @@ MEME_API mgec_t MEME_STDCALL
 
     assert(_obj != NULL && MemeVariantStack_setUInt64 != NULL);
 
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
     result = MemeVariantStack_unInit(_obj, _object_size);
     if (MEGO_SYMBOL__UNLIKELY(result != MGEC__OK))
         return result;
@@ -1043,6 +1154,9 @@ MEME_API mgec_t MEME_STDCALL
     mmvar_ptr_t obj = (mmvar_ptr_t)_obj;
 
     assert(_obj != NULL && MemeVariantStack_setDouble != NULL);
+
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
 
     result = MemeVariantStack_unInit(_obj, _object_size);
     if (MEGO_SYMBOL__UNLIKELY(result != MGEC__OK))
@@ -1061,6 +1175,9 @@ MEME_API mgec_t MEME_STDCALL
     assert(_obj != NULL && MemeVariantStack_setString != NULL);
     assert(_val != NULL && MemeVariantStack_setString != NULL);
 
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
     result = MemeVariantStack_unInit(_obj, _object_size);
     if (MEGO_SYMBOL__UNLIKELY(result != MGEC__OK))
         return result;
@@ -1077,6 +1194,9 @@ MEME_API mgec_t MEME_STDCALL
 
     assert(_obj != NULL && MemeVariantStack_setBuffer != NULL);
     assert(_val != NULL && MemeVariantStack_setBuffer != NULL);
+
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
 
     result = MemeVariantStack_unInit(_obj, _object_size);
     if (MEGO_SYMBOL__UNLIKELY(result != MGEC__OK))
@@ -1095,6 +1215,9 @@ MEME_API mgec_t MEME_STDCALL
     assert(_obj != NULL && MemeVariantStack_setVariableBuffer != NULL);
     assert(_val != NULL && MemeVariantStack_setVariableBuffer != NULL);
 
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
+
     result = MemeVariantStack_unInit(_obj, _object_size);
     if (MEGO_SYMBOL__UNLIKELY(result != MGEC__OK))
         return result;
@@ -1111,6 +1234,9 @@ MEME_API mgec_t MEME_STDCALL
 
     assert(_obj != NULL && MemeVariantStack_setRune != NULL);
     assert(_val != NULL && MemeVariantStack_setRune != NULL);
+
+    if (MEGO_SYMBOL__UNLIKELY(MemeVariantImpl_checkDeclaredObjSize(_object_size)))
+        return MGEC__INVAL;
 
     result = MemeVariantStack_unInit(_obj, _object_size);
     if (MEGO_SYMBOL__UNLIKELY(result != MGEC__OK))

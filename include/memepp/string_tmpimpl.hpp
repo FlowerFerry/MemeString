@@ -400,6 +400,8 @@ inline namespace MMPP_NAMESPACE {
 	template<>
 	inline memepp::string import_from_dll(const mmstrstk_t& _obj, mmint_t _struct_size)
 	{
+		if (MemeStringStack_objSize(&_obj) != (int)MMSTR__OBJ_SIZE)
+			return {};
 		mmstrstk_t str;
         auto result = MemeStringStack_initByU8bytes(
 			&str, _struct_size, MemeString_byteData(memepp::to_pointer(_obj)), MemeString_byteSize(memepp::to_pointer(_obj)));
@@ -412,12 +414,14 @@ inline namespace MMPP_NAMESPACE {
     template<>
 	inline memepp::string import_from_dll(mmstrstk_t&& _obj, mmint_t _struct_size)
     {
+		if (MemeStringStack_objSize(&_obj) != (int)MMSTR__OBJ_SIZE)
+			return {};
 		mmstrstk_t str;
 		auto result = MemeStringStack_initByU8bytes(
 			&str, _struct_size, MemeString_byteData(memepp::to_pointer(_obj)), MemeString_byteSize(memepp::to_pointer(_obj)));
-		mmstrstk_uninit_v0(&_obj, _struct_size);
 		if (result)
 			return {};
+		mmstrstk_uninit_v0(&_obj, MMSTR__OBJ_SIZE);
 
         return memepp::string{ std::move(str) };
     }
@@ -428,7 +432,8 @@ inline namespace MMPP_NAMESPACE {
 		mmstrstk_t s;
         auto result = mmstrstk_init_by_other_v0(&s, _struct_size, memepp::to_pointer(_obj.native_handle()));
 		if (result) {
-			mmstrstk_init_v0(&s, _struct_size);
+			if (mmstrstk_init_v0(&s, MMSTR__OBJ_SIZE))
+				return {};
 		}
         return s;
 	}
@@ -437,10 +442,14 @@ inline namespace MMPP_NAMESPACE {
 	inline mmstrstk_t export_into_dll(memepp::string&& _obj, mmint_t _struct_size)
 	{
 		mmstrstk_t s;
-		MemeStringStack_init(&s, _struct_size);
+		if (MemeStringStack_init(&s, _struct_size)) {
+			if (MemeStringStack_init(&s, MMSTR__OBJ_SIZE))
+				return {};
+			return s;
+		}
         MemeString_swap(memepp::to_pointer(s), const_cast<mmstr_ptr_t>(memepp::to_pointer(_obj.native_handle())));
 		return s;
-	}
+    }
 
     // --- string_view -----------------------------------------------------
     // A view does not own its bytes, so exporting it by const& must deep-copy.

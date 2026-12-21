@@ -866,3 +866,105 @@ TEST_CASE("memepp::varts DLL import — user-tier payload becomes host-owned", "
     /* Every owner is gone: the user object is released exactly once. */
     REQUIRE(g_varts_user_destructs == 1);
 }
+
+// ============================================================================
+// R09: size validation on cross-DLL boundaries
+// ============================================================================
+
+TEST_CASE("memepp DLL import rejects foreign-footprint stack objects", "[dll][size]")
+{
+    SECTION("string foreign footprint")
+    {
+        memepp::string src("hello");
+        mmstrstk_t raw = src.native_handle();
+        raw.byte[0] = static_cast<MemeByte_t>(MMSTR__OBJ_REG_SIZE + 1);
+
+        auto imported = memepp::import_from_dll<memepp::string>(raw, MMSTR__OBJ_SIZE);
+        REQUIRE(imported.empty());
+        REQUIRE(imported.size() == 0);
+    }
+
+    SECTION("buffer foreign footprint")
+    {
+        memepp::buffer src(kBufData, kBufLen);
+        mmbufstk_t raw = src.native_handle();
+        raw.byte[0] = static_cast<MemeByte_t>(MMSTR__OBJ_REG_SIZE + 1);
+
+        auto imported = memepp::import_from_dll<memepp::buffer>(raw, MMSTR__OBJ_SIZE);
+        REQUIRE(imported.empty());
+        REQUIRE(imported.size() == 0);
+    }
+
+    SECTION("variant foreign footprint")
+    {
+        memepp::variant src{ static_cast<int64_t>(42) };
+        mmvarstk_t raw = src.native_handle();
+        raw.data[0] = static_cast<uint8_t>((raw.data[0] & 0x80) | 5);
+
+        auto imported = memepp::import_from_dll<memepp::variant>(raw, MMVAR__OBJ_SIZE);
+        REQUIRE(imported.is_null());
+    }
+
+    SECTION("varts foreign nested variant")
+    {
+        memepp::variant var{ static_cast<int64_t>(42) };
+        memepp::varts src{ var, 1700000000LL, static_cast<int8_t>(1) };
+        mmvtsstk_t raw = src.native_handle();
+        raw.var.data[0] = static_cast<uint8_t>((raw.var.data[0] & 0x80) | 5);
+
+        auto imported = memepp::import_from_dll<memepp::varts>(raw, MMVTS__OBJ_SIZE);
+        REQUIRE(imported.var().is_null());
+    }
+}
+
+TEST_CASE("memepp DLL export rvalue with bad struct size does not swap", "[dll][size]")
+{
+    SECTION("string")
+    {
+        memepp::string src("abc");
+        mmstrstk_t raw = memepp::export_into_dll<mmstrstk_t>(std::move(src), 1);
+        REQUIRE(MemeStringStack_objSize(&raw) == static_cast<int>(MMSTR__OBJ_SIZE));
+        REQUIRE(MemeString_byteSize((mmstr_cptr_t)&raw) == 0);
+        REQUIRE(MemeStringStack_unInit(&raw, MMSTR__OBJ_SIZE) == 0);
+        REQUIRE(src.size() == 3);
+        REQUIRE_CSTR_EQ(src.c_str(), "abc");
+    }
+
+    SECTION("buffer")
+    {
+        memepp::buffer src(kBufData, kBufLen);
+        mmbufstk_t raw = memepp::export_into_dll<mmbufstk_t>(std::move(src), 1);
+        REQUIRE(MemeBufferStack_objSize(&raw) == static_cast<int>(MMSTR__OBJ_SIZE));
+        REQUIRE(MemeBuffer_size((mmbuf_cptr_t)&raw) == 0);
+        REQUIRE(MemeBufferStack_unInit(&raw, MMSTR__OBJ_SIZE) == 0);
+        REQUIRE(src.size() == static_cast<size_t>(kBufLen));
+    }
+
+    SECTION("variant")
+    {
+        memepp::variant src{ static_cast<int64_t>(42) };
+        mmvarstk_t raw = memepp::export_into_dll<mmvarstk_t>(std::move(src), 1);
+        REQUIRE(MemeVariantStack_objSize(&raw) == static_cast<int>(MMVAR__OBJ_SIZE));
+        REQUIRE(MemeVariantStack_isNull(&raw, MMVAR__OBJ_SIZE) != 0);
+        REQUIRE(MemeVariantStack_unInit(&raw, MMVAR__OBJ_SIZE) == 0);
+        REQUIRE(src.is_type(memepp::meta::typid::int64));
+        REQUIRE(src.get_or<int64_t>() == 42);
+    }
+}
+
+TEST_CASE("memepp varts import/export rejects bad struct size", "[dll][size][varts]")
+{
+    memepp::variant var{ static_cast<int64_t>(123) };
+    memepp::varts src{ var, 1700000000LL, static_cast<int8_t>(1) };
+
+    auto imported = memepp::import_from_dll<memepp::varts>(src.native_handle(), 1);
+    REQUIRE(imported.var().is_null());
+    REQUIRE(src.timestamp() == 1700000000LL);
+
+    auto raw = memepp::export_into_dll<mmvtsstk_t>(src, 1);
+    REQUIRE(raw.ts == MMVTS__TS_INVALID);
+    REQUIRE(MemeVariantStack_isNull(&raw.var, MMVAR__OBJ_SIZE) != 0);
+    REQUIRE(MemeVariantStack_unInit(&raw.var, MMVAR__OBJ_SIZE) == 0);
+    REQUIRE(src.timestamp() == 1700000000LL);
+    REQUIRE(src.var().get_or<int64_t>() == 123);
+}

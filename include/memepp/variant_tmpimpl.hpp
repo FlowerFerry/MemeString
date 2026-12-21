@@ -297,9 +297,9 @@ inline namespace MMPP_NAMESPACE {
     {
         mmvarstk_t stk;
         auto result = MemeVariantStack_initByDump(&stk, _struct_size, memepp::to_pointer(_obj));
-        MemeVariantStack_unInit(&_obj, _struct_size);
         if (result)
             return {};
+        MemeVariantStack_unInit(&_obj, MMVAR__OBJ_SIZE);
 
         return memepp::variant{ std::move(stk) };
     }
@@ -308,8 +308,16 @@ inline namespace MMPP_NAMESPACE {
     inline mmvarstk_t export_into_dll(const variant& _obj, mmint_t _struct_size)
     {
         mmvarstk_t result;
-        MemeVariantStack_init  (&result, _struct_size);
-        MemeVariantStack_assign(&result, _struct_size, memepp::to_pointer(_obj.native_handle()));
+        if (MemeVariantStack_init(&result, _struct_size)) {
+            if (MemeVariantStack_init(&result, MMVAR__OBJ_SIZE))
+                return {};
+            return result;
+        }
+        if (MemeVariantStack_assign(&result, _struct_size, memepp::to_pointer(_obj.native_handle()))) {
+            MemeVariantStack_unInit(&result, MMVAR__OBJ_SIZE);
+            if (MemeVariantStack_init(&result, MMVAR__OBJ_SIZE))
+                return {};
+        }
         return result;
     }
     
@@ -317,7 +325,10 @@ inline namespace MMPP_NAMESPACE {
     inline mmvarstk_t export_into_dll(variant&& _obj, mmint_t _struct_size)
     {
         mmvarstk_t result;
-        MemeVariantStack_initByMove(&result, _struct_size, const_cast<mmvarstk_t*>(&_obj.native_handle()));
+        if (MemeVariantStack_initByMove(&result, _struct_size, const_cast<mmvarstk_t*>(&_obj.native_handle()))) {
+            if (MemeVariantStack_init(&result, MMVAR__OBJ_SIZE))
+                return {};
+        }
         return result;
     }
 

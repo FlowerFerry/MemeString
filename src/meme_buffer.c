@@ -320,6 +320,9 @@ MEME_STDCALL MemeBufferViewUnsafeStack_initByOther(
 	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
 		return (MGEC__INVAL);
 
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkObjFootprint((mmstr_cptr_t)_other)))
+		return (MGEC__OPNOTSUPP);
+
 	if (MMSTR__GET_IMPLTYPE((mmstr_cptr_t)_other) == MemeString_ImplType_view)
 	{
 		memcpy(_self, _other, MMSTR__OBJ_SIZE);
@@ -351,6 +354,12 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeBufferViewUnsafeStack_initByVariable
 	assert(_self != NULL  && MemeBufferViewUnsafeStack_initByOther);
 	assert(_other != NULL && MemeBufferViewUnsafeStack_initByOther);
 
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
+		return (MGEC__INVAL);
+
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkObjFootprint((mmstr_cptr_t)_other)))
+		return (MGEC__OPNOTSUPP);
+
 	return MemeStringViewUnsafeStack_init(
 		s, _object_size,
 		MemeStringImpl_byteData((MemeString_t)_other),
@@ -371,6 +380,9 @@ MEME_STDCALL MemeBufferViewUnsafeStack_assignByOther(
 
 	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
 		return (MGEC__INVAL);
+
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkObjFootprint((mmstr_cptr_t)_other)))
+		return (MGEC__OPNOTSUPP);
 
 	if (MMSTR__GET_IMPLTYPE((mmstr_cptr_t)_other) == MemeString_ImplType_view)
 	{
@@ -408,6 +420,12 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeBufferViewUnsafeStack_assignByVariab
 
     assert(_self != NULL  && MemeStringViewUnsafeStack_assignByOther);
     assert(_other != NULL && MemeStringViewUnsafeStack_assignByOther);
+
+    if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
+        return (MGEC__INVAL);
+
+    if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkObjFootprint((mmstr_cptr_t)_other)))
+        return (MGEC__OPNOTSUPP);
 
     int result = MemeStringStack_unInit(s, sizeof(MemeStringStack_t));
     if (result)

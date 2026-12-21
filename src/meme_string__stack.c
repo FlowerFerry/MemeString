@@ -288,6 +288,9 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringStack_initByOther(
 	if (((void*)_out == (void*)_other))
 		return (MGEC__CANCELED);
 
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkObjFootprint(_other)))
+		return (MGEC__OPNOTSUPP);
+
 	switch (MMSTR__GET_IMPLTYPE(_other)) {
 	case MemeString_ImplType_small: {
 		memcpy(_out, _other, MMS__OBJECT_SIZE);
@@ -339,6 +342,9 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringStack_initByBuffer(
 
 	if (((void*)_out == (void*)_other))
 		return (MGEC__CANCELED);
+
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkObjFootprint((mmstr_cptr_t)_other)))
+		return (MGEC__OPNOTSUPP);
 
 	if (_offset < 0)
 		_offset = 0;
@@ -472,13 +478,15 @@ MEME_STDCALL MemeStringStack_initWithHexadecimals(
 	
 	assert(_out  != NULL && MemeStringStack_initWithHexadecimals != NULL);
 
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
+		return MGEC__INVAL;
+
 	if (MEGO_SYMBOL__UNLIKELY(_hexs == NULL))
 		return mmstrstk_init_v0(_out, _object_size);
 
 	if ((_len <= 0)) 
 	{
-		MemeStringStack_init(_out, _object_size);
-		return 0;
+		return (int)MemeStringStack_init(_out, _object_size);
 	}
 
 	if (_ivlen < 0) {
@@ -515,6 +523,7 @@ MEME_STDCALL MemeStringStack_initWithHexadecimals(
 
 	result = MemeVariableBuffer_releaseToString((mmvb_t)&vbuf, _out, _object_size);
 	if (result) {
+		MemeStringStack_init(_out, _object_size);
         MemeVariableBufferStack_unInit(&vbuf, MMS__OBJECT_SIZE);
 	}
 	return (int)result;
@@ -525,19 +534,25 @@ MEME_STDCALL MemeStringStack_initAndConditionalConvert(
 	mmstrstk_t* _out, size_t _object_size, mmstr_cptr_t _other)
 {
     assert(_out != NULL);
+
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
+		return MGEC__INVAL;
 	
     if (_other == NULL) {
 		return mmstrstk_init_v0(_out, _object_size);
     }
 
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkObjFootprint(_other)))
+		return MGEC__OPNOTSUPP;
+
     if (MemeString_storageType(_other) == MemeString_StorageType_user 
 	 || MemeString_storageType(_other) == MemeString_UnsafeStorageType_view)
 	{
         return MemeStringStack_initByU8bytes(
-			_out, MMS__OBJECT_SIZE, MemeStringImpl_byteData(_other), MemeStringImpl_byteSize(_other));
+			_out, _object_size, MemeStringImpl_byteData(_other), MemeStringImpl_byteSize(_other));
     }
     else {
-        return MemeStringStack_initByOther(_out, MMS__OBJECT_SIZE, _other);
+        return MemeStringStack_initByOther(_out, _object_size, _other);
     }
 }
 
@@ -596,6 +611,9 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringStack_assign(
 	
 	if (((void*)_s == (void*)_other))
 		return 0;
+
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkObjFootprint(_other)))
+		return (MGEC__OPNOTSUPP);
 
 	/* A target carrying a foreign footprint belongs to a build with a wider
 	 * layout and must not be rewritten with ours.  A zero footprint is the
@@ -728,6 +746,9 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringStack_assignByBuffer(
 	
 	if (((void*)_s == (void*)_other))
 		return 0;
+
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkObjFootprint((mmstr_cptr_t)_other)))
+		return MGEC__OPNOTSUPP;
 
 	/* See MemeStringStack_assignByU8bytes(): the footprint is always
 	 * MMSTR__OBJ_SIZE. */
@@ -3172,6 +3193,9 @@ MEME_STDCALL MemeStringViewUnsafeStack_initByOther(
 	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
 		return (MGEC__INVAL);
 
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkObjFootprint((mmstr_cptr_t)_other)))
+		return (MGEC__OPNOTSUPP);
+
 	if (MMSTR__GET_IMPLTYPE((mmstr_cptr_t)_other) == MemeString_ImplType_view)
 	{
 		memcpy(_s, _other, MEME_STRING__OBJECT_SIZE);
@@ -3195,6 +3219,12 @@ MEME_STDCALL MemeStringViewUnsafeStack_assignByOther(
 {
 	assert(_s != NULL		&& MemeStringViewUnsafeStack_assignByOther != NULL);
 	assert(_other != NULL	&& MemeStringViewUnsafeStack_assignByOther != NULL);
+
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize(_object_size)))
+		return (MGEC__INVAL);
+
+	if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkObjFootprint((mmstr_cptr_t)_other)))
+		return (MGEC__OPNOTSUPP);
 
 	if (MMSTR__GET_IMPLTYPE((mmstr_cptr_t)_other) == MemeString_ImplType_view)
 	{

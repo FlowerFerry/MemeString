@@ -105,6 +105,111 @@ MU_TEST(test_obj_size_init_accepts_canonical_and_larger)
         "the bytes beyond the footprint must not be touched");
 }
 
+MU_TEST(test_obj_size_larger_buffer_roundtrip)
+{
+    guarded_t g;
+
+    guarded_fill(&g, 0xAA);
+    mu_assert(MemeStringStack_init((mmsstk_t*)g.obj, 32) == 0,
+        "a 32-byte caller buffer must be accepted by init");
+    mu_assert(MemeStringStack_regSize((const mmstrstk_t*)g.obj) == MMSTR__OBJ_REG_SIZE,
+        "init must record this build's own footprint, not the declared 32");
+    mu_assert(guarded_tail_intact(&g, 0xAA, MMSTR__OBJ_SIZE, GUARDED_SIZE),
+        "init must leave the extra 8 bytes untouched");
+    mu_assert(MemeStringStack_unInit((mmsstk_t*)g.obj, 32) == 0,
+        "unInit with the same declared 32 must work on a 24-byte footprint");
+
+    guarded_fill(&g, 0xAA);
+    mu_assert(MemeStringStack_initByU8bytes((mmsstk_t*)g.obj, 32,
+                  (const MemeByte_t*)"hello", 5) == 0,
+        "initByU8bytes must accept the larger caller buffer");
+    mu_assert(MemeString_byteSize(AS_MMSTR_C(g.obj)) == 5,
+        "the payload must be written into the local footprint");
+    mu_assert(guarded_tail_intact(&g, 0xAA, MMSTR__OBJ_SIZE, GUARDED_SIZE),
+        "initByU8bytes must leave the extra 8 bytes untouched");
+    mu_assert(MemeStringStack_unInit((mmsstk_t*)g.obj, 32) == 0,
+        "unInit must accept the larger declared size");
+}
+
+MU_TEST(test_obj_size_foreign_source_rejected)
+{
+    mmstrstk_t src;
+    guarded_t g;
+
+    init_cstr(&src, "hello");
+    ((unsigned char*)&src)[0] = (unsigned char)(MMSTR__OBJ_REG_SIZE + 1);
+
+    guarded_fill(&g, 0xAA);
+    mu_assert(MemeStringStack_initByOther((mmsstk_t*)g.obj, MMSTR__OBJ_SIZE, AS_MMSTR_C(&src)) == MGEC__OPNOTSUPP,
+        "initByOther must reject a foreign-footprint source");
+    mu_assert(guarded_tail_intact(&g, 0xAA, 0, GUARDED_SIZE),
+        "rejected initByOther must not write the output");
+
+    guarded_fill(&g, 0xAA);
+    mu_assert(MemeStringStack_init((mmsstk_t*)g.obj, MMSTR__OBJ_SIZE) == 0,
+        "target init for assign must succeed");
+    mu_assert(MemeStringStack_assign((mmsstk_t*)g.obj, MMSTR__OBJ_SIZE, AS_MMSTR_C(&src)) == MGEC__OPNOTSUPP,
+        "assign must reject a foreign-footprint source");
+    mu_assert(MemeStringStack_unInit((mmsstk_t*)g.obj, MMSTR__OBJ_SIZE) == 0,
+        "a rejected assign must leave the target destroyable");
+
+    guarded_fill(&g, 0xAA);
+    mu_assert(MemeStringViewUnsafeStack_initByOther((MemeStringStack_t*)g.obj,
+                  MMSTR__OBJ_SIZE, &src) == MGEC__OPNOTSUPP,
+        "view initByOther must reject a foreign-footprint source");
+    mu_assert(guarded_tail_intact(&g, 0xAA, 0, GUARDED_SIZE),
+        "rejected view initByOther must not write the output");
+
+    {
+        mmbufstk_t bsrc;
+        mu_assert(MemeBufferStack_initByBytes(&bsrc, MMSTR__OBJ_SIZE,
+                      (const MemeByte_t*)"hi", 2) == 0,
+            "buffer source init must succeed");
+        ((unsigned char*)&bsrc)[0] = (unsigned char)(MMSTR__OBJ_REG_SIZE + 1);
+        guarded_fill(&g, 0xAA);
+        mu_assert(MemeBufferStack_initByOther((mmbufstk_t*)g.obj, MMSTR__OBJ_SIZE, &bsrc) == MGEC__OPNOTSUPP,
+            "buffer initByOther must reject a foreign-footprint source");
+        mu_assert(guarded_tail_intact(&g, 0xAA, 0, GUARDED_SIZE),
+            "rejected buffer initByOther must not write the output");
+    }
+
+    {
+        mmvbstk_t vsrc;
+        mu_assert(MemeVariableBufferStack_initByBytes(&vsrc, MMSTR__OBJ_SIZE,
+                      (const MemeByte_t*)"hi", 2) == 0,
+            "variable buffer source init must succeed");
+        ((unsigned char*)&vsrc)[0] = (unsigned char)(MMSTR__OBJ_REG_SIZE + 1);
+        guarded_fill(&g, 0xAA);
+        mu_assert(MemeVariableBufferStack_initByOther((mmvbstk_t*)g.obj, MMSTR__OBJ_SIZE, &vsrc) == MGEC__OPNOTSUPP,
+            "variable buffer initByOther must reject a foreign-footprint source");
+        mu_assert(guarded_tail_intact(&g, 0xAA, 0, GUARDED_SIZE),
+            "rejected variable buffer initByOther must not write the output");
+    }
+}
+
+MU_TEST(test_obj_size_conditional_and_hex_reject_bad_size)
+{
+    mmstrstk_t src;
+    guarded_t g;
+    const uint8_t hexs[1] = { 0 };
+
+    init_cstr(&src, "hello");
+
+    guarded_fill(&g, 0xAA);
+    mu_assert(MemeStringStack_initAndConditionalConvert((mmstrstk_t*)g.obj, 1, AS_MMSTR_C(&src)) == MGEC__INVAL,
+        "conditional convert with size=1 must be rejected");
+    mu_assert(guarded_tail_intact(&g, 0xAA, 0, GUARDED_SIZE),
+        "rejected conditional convert must not write the output");
+
+    guarded_fill(&g, 0xAA);
+    mu_assert(MemeStringStack_initWithHexadecimals((mmsstk_t*)g.obj, 1, NULL, 0, hexs, 0) == MGEC__INVAL,
+        "empty hexadecimal construction with size=1 must be rejected");
+    mu_assert(guarded_tail_intact(&g, 0xAA, 0, GUARDED_SIZE),
+        "rejected hexadecimal construction must not write the output");
+
+    mmstrstk_uninit(&src);
+}
+
 MU_TEST(test_obj_size_assign_rejects_impossible_sizes)
 {
     guarded_t g;
@@ -234,6 +339,9 @@ MU_TEST_SUITE(test_meme_string_stack)
 {
     MU_RUN_TEST(test_obj_size_init_rejects_impossible_sizes);
     MU_RUN_TEST(test_obj_size_init_accepts_canonical_and_larger);
+    MU_RUN_TEST(test_obj_size_larger_buffer_roundtrip);
+    MU_RUN_TEST(test_obj_size_foreign_source_rejected);
+    MU_RUN_TEST(test_obj_size_conditional_and_hex_reject_bad_size);
     MU_RUN_TEST(test_obj_size_assign_rejects_impossible_sizes);
     MU_RUN_TEST(test_foreign_footprint_is_rejected);
     MU_RUN_TEST(test_get_init_object_clamps);

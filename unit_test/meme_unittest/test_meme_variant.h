@@ -247,6 +247,61 @@ MU_TEST(test_variant_init_cond_convert)
     mmvarstk_uninit(&v2, MMVAR__OBJ_SIZE);
 }
 
+MU_TEST(test_variant_obj_size_validation)
+{
+    unsigned char buf[64];
+    const size_t larger = MMVAR__OBJ_SIZE + sizeof(void*);
+    mmvarstk_t src;
+
+    memset(buf, 0xAA, sizeof(buf));
+    mu_assert(MemeVariantStack_init((mmvarstk_t*)buf, 1) == MGEC__INVAL,
+        "variant init with size=1 must be rejected");
+    mu_assert(buf[0] == 0xAA, "rejected variant init must not write the object");
+
+    memset(buf, 0xAA, sizeof(buf));
+    mu_assert(MemeVariantStack_init((mmvarstk_t*)buf, MMVAR__OBJ_SIZE) == 0,
+        "variant init with canonical size must succeed");
+    mu_assert(MemeVariantStack_regSize((const mmvarstk_t*)buf) == MMVAR__OBJ_REG_SIZE,
+        "variant must record its own footprint");
+    mu_assert(MemeVariantStack_unInit((mmvarstk_t*)buf, MMVAR__OBJ_SIZE) == 0,
+        "canonical variant unInit must succeed");
+
+    memset(buf, 0xAA, sizeof(buf));
+    mu_assert(MemeVariantStack_init((mmvarstk_t*)buf, larger) == 0,
+        "variant init with a larger caller buffer must succeed");
+    mu_assert(MemeVariantStack_regSize((const mmvarstk_t*)buf) == MMVAR__OBJ_REG_SIZE,
+        "variant must not record the declared larger size");
+    {
+        size_t i;
+        int untouched = 1;
+        for (i = MMVAR__OBJ_SIZE; i < sizeof(buf); ++i) {
+            if (buf[i] != 0xAA) { untouched = 0; break; }
+        }
+        mu_assert(untouched, "variant init must leave bytes beyond its footprint untouched");
+    }
+    mu_assert(MemeVariantStack_unInit((mmvarstk_t*)buf, larger) == 0,
+        "variant unInit with larger declared size must succeed");
+
+    mu_assert(MemeVariantStack_initByInt64(&src, MMVAR__OBJ_SIZE, 42) == 0,
+        "variant source init must succeed");
+    ((unsigned char*)&src)[0] = (unsigned char)((((unsigned char*)&src)[0] & 0x80) | 5);
+
+    memset(buf, 0xAA, sizeof(buf));
+    mu_assert(MemeVariantStack_initByOther((mmvarstk_t*)buf, MMVAR__OBJ_SIZE, AS_MMVAR_C(&src)) == MGEC__OPNOTSUPP,
+        "variant initByOther must reject a foreign-footprint source");
+    mu_assert(buf[0] == 0xAA, "rejected variant initByOther must not write the object");
+
+    memset(buf, 0xAA, sizeof(buf));
+    mu_assert(MemeVariantStack_initByDump((mmvarstk_t*)buf, MMVAR__OBJ_SIZE, AS_MMVAR_C(&src)) == MGEC__OPNOTSUPP,
+        "variant initByDump must reject a foreign-footprint source");
+    mu_assert(buf[0] == 0xAA, "rejected variant initByDump must not write the object");
+
+    memset(buf, 0xAA, sizeof(buf));
+    mu_assert(MemeVariantStack_initByByte((mmvarstk_t*)buf, 1, 7) == MGEC__INVAL,
+        "variant initByByte with size=1 must be rejected");
+    mu_assert(buf[0] == 0xAA, "rejected variant initByByte must not write the object");
+}
+
 MU_TEST_SUITE(test_meme_variant)
 {
     MU_RUN_TEST(test_variant_init);
@@ -267,6 +322,7 @@ MU_TEST_SUITE(test_meme_variant)
     MU_RUN_TEST(test_variant_conv_to_int64);
     MU_RUN_TEST(test_variant_is_type);
     MU_RUN_TEST(test_variant_init_cond_convert);
+    MU_RUN_TEST(test_variant_obj_size_validation);
 }
 
 #endif // TEST_MEME_VARIANT_H_INCLUDED
