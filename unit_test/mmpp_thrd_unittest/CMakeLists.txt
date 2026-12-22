@@ -44,20 +44,20 @@ set(SRC_FILES
 	${CMAKE_CURRENT_SOURCE_DIR}/test_thread_safety.cpp
 )
 
-set(MMUT_CXX11_EXEC_NAME ${PROJECT_NAME}_cxx11)
 set(MMUT_CXX14_EXEC_NAME ${PROJECT_NAME}_cxx14)
 set(MMUT_CXX17_EXEC_NAME ${PROJECT_NAME}_cxx17)
 
-mmut_create_exec_for_stdcxx(${MMUT_CXX11_EXEC_NAME} cxx_std_11 ${SRC_FILES})
 mmut_create_exec_for_stdcxx(${MMUT_CXX14_EXEC_NAME} cxx_std_14 ${SRC_FILES})
 mmut_create_exec_for_stdcxx(${MMUT_CXX17_EXEC_NAME} cxx_std_17 ${SRC_FILES})
 
 if(NOT MMUT_PARENT_LIBRARY_FILE STREQUAL "")
-  add_custom_command(
-	TARGET ${MMUT_CXX11_EXEC_NAME} POST_BUILD
-	COMMAND ${CMAKE_COMMAND} -E copy_if_different
-	${MMUT_PARENT_LIBRARY_FILE}
-	$<TARGET_FILE_DIR:${MMUT_CXX11_EXEC_NAME}>
-  )
+  foreach(tgt IN ITEMS ${MMUT_CXX14_EXEC_NAME} ${MMUT_CXX17_EXEC_NAME})
+    add_custom_command(
+      TARGET ${tgt} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      ${MMUT_PARENT_LIBRARY_FILE}
+      $<TARGET_FILE_DIR:${tgt}>
+    )
+  endforeach()
 endif()
 

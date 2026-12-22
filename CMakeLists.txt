@@ -263,7 +263,7 @@ endif()
 #
 # The placeholder is only added when neither test switch is on: with
 # MEMESTRING_UNITTEST_ENABLE=ON the unit_test/mmpp_unittest subdirectory always
-# registers its own cxx11/14/17 entries, so ctest is never empty there.
+# registers its own cxx14/17 entries, so ctest is never empty there.
 # ---------------------------------------------------------------------------
 if (NOT ANDROID AND NOT MEMESTRING_UNITTEST_ENABLE AND NOT MEMESTRING_TEST_ENABLE)
   add_test(NAME tests_not_configured

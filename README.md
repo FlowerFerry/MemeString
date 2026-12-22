@@ -58,8 +58,8 @@ populated, configure offline with `-DFETCHCONTENT_FULLY_DISCONNECTED=ON`.
 ctest --test-dir build --output-on-failure
 ```
 
-With both enable switches on, `ctest` runs six entries: `mmpp_unittest`,
-`meme_atomic_unittest`, `meme_simd_unittest`, and the `mmpp_unittest_cxx11/14/17`
+With both enable switches on, `ctest` runs five entries: `mmpp_unittest`,
+`meme_atomic_unittest`, `meme_simd_unittest`, and the `mmpp_unittest_cxx14/17`
 variants.
 
 Two unit-test executables are built but **not** registered with ctest; run them

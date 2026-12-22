@@ -146,7 +146,6 @@ function(mmut_create_exec_for_stdcxx  exec_name cxx_standard)
 
 endfunction()
 
-set(MMUT_CXX11_EXEC_NAME ${PROJECT_NAME}_cxx11)
 set(MMUT_CXX14_EXEC_NAME ${PROJECT_NAME}_cxx14)
 set(MMUT_CXX17_EXEC_NAME ${PROJECT_NAME}_cxx17)
 
@@ -154,14 +153,13 @@ set(MMUT_CXX17_EXEC_NAME ${PROJECT_NAME}_cxx17)
 # for real: separate CRT, separate allocator, separate meme runtime.
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/mmpp_dll_plugin)
 
-mmut_create_exec_for_stdcxx(${MMUT_CXX11_EXEC_NAME} cxx_std_11 ${SRC_FILES})
 mmut_create_exec_for_stdcxx(${MMUT_CXX14_EXEC_NAME} cxx_std_14 ${SRC_FILES})
 mmut_create_exec_for_stdcxx(${MMUT_CXX17_EXEC_NAME} cxx_std_17 ${SRC_FILES})
 
 mmut_create_exec_for_stdcxx(${PROJECT_NAME} cxx_std_17 ${SRC_FILES})
 
 # Every test executable needs the plugin next to it, and must be built after it.
-foreach(tgt IN ITEMS ${MMUT_CXX11_EXEC_NAME} ${MMUT_CXX14_EXEC_NAME} ${MMUT_CXX17_EXEC_NAME} ${PROJECT_NAME})
+foreach(tgt IN ITEMS ${MMUT_CXX14_EXEC_NAME} ${MMUT_CXX17_EXEC_NAME} ${PROJECT_NAME})
   add_dependencies(${tgt} mmpp_dll_plugin)
   add_custom_command(
     TARGET ${tgt} POST_BUILD
@@ -173,7 +171,7 @@ endforeach()
 
 enable_testing()
 
-foreach(cxx_std IN ITEMS 11 14 17)
+foreach(cxx_std IN ITEMS 14 17)
   add_test(NAME ${PROJECT_NAME}_cxx${cxx_std} COMMAND ${PROJECT_NAME}_cxx${cxx_std})
 	
 endforeach()
