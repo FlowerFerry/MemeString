@@ -1,8 +1,10 @@
-
+﻿
 #ifndef MEGOPP_DYNAMIC_LIBRARY_H_INCLUDED
 #define MEGOPP_DYNAMIC_LIBRARY_H_INCLUDED
 
+#include <mego/predef/os/linux.h>
 #include <mego/predef/os/windows.h>
+#include <mego/predef/platform/android.h>
 #include <mego/util/os/windows/windows_simplify.h>
 
 #include "memepp/string_view.hpp"
@@ -10,16 +12,21 @@
 #include <memepp/convert/std/string.hpp>
 #include <megopp/util/scope_cleanup.h>
 #include "megopp/util/os/win/error_message.h"
+#include <megopp/predef/namespace_alias.h>
+
 
 #include <memory>
+#include <type_traits>
 
 //#include "utf8/unchecked.h"
 
 #if !MEGO_OS__WINDOWS__AVAILABLE
 #	include <dlfcn.h>
+#else
+#	include <VersionHelpers.h>
 #endif
 
-namespace megopp {
+namespace mgpp {
 namespace os {
 	
 	class dynamic_library
@@ -47,8 +54,9 @@ namespace os {
 		inline static std::shared_ptr<dynamic_library> load
 			(const memepp::string & _path, memepp::string & _errorString, bool _dependentLibraryMode = false);
 
-		template<typename _Fn>
-		inline _Fn* get_symbol(const char* _symbol);
+		template<typename _Fn, 
+			typename = std::enable_if_t<std::is_function<typename std::remove_pointer<_Fn>::type>::value>>
+		inline typename std::remove_pointer<_Fn>::type* get_symbol(const char* _symbol);
 
 		inline static const memepp::string & file_name_suffix()
 		{
@@ -85,23 +93,35 @@ namespace os {
         ww898::utf::conv<ww898::utf::utf8, ww898::utf::utfw>(
 			_path.cbegin(), _path.cend(), std::back_inserter(u16name));
 		
-		if (_dependentLibraryMode)
+		if (_dependentLibraryMode && IsWindows8OrGreater())
+		{	
 			handle = ::LoadLibraryExW(u16name.c_str(), NULL,
-				LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+				LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | 
+				LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | 
+				LOAD_LIBRARY_SEARCH_APPLICATION_DIR |
+				LOAD_LIBRARY_SEARCH_SYSTEM32 | 
+				LOAD_LIBRARY_SEARCH_USER_DIRS);
+		}
 		else
 			handle = ::LoadLibraryW(u16name.c_str());
+
 		if (!handle) {
 			DWORD errorCode = ::GetLastError();
 
 			char buffer[1024] = { 0 };
-			snprintf(buffer, sizeof(buffer) -1, "comm::dynamic_library::load function error, "
+			snprintf(buffer, sizeof(buffer) -1, "megopp::os::dynamic_library::load function error, "
 				"path(%s), error(<%lu>%s)", _path.data(),
 				errorCode, megopp::os::win::errcode_as_string(errorCode).data());
 			_errorString = buffer;
 			return NULL;
 		}
 #else
-		handle = ::dlopen(_path.c_str(), _dependentLibraryMode ? RTLD_NOW | RTLD_GLOBAL : RTLD_NOW);
+		handle = ::dlopen(_path.c_str(), 
+#if MG_OS__LINUX_AVAIL && !MG_PLAT__ANDROID_AVAIL
+				RTLD_NOW | RTLD_LOCAL | RTLD_DEEPBIND);
+#else
+				RTLD_NOW | RTLD_LOCAL);
+#endif
 		if (!handle) {
 			memepp::string dlErrorString;
 			const char *zErrorString = ::dlerror();
@@ -133,16 +153,16 @@ namespace os {
 		return std::shared_ptr<dynamic_library>(original);
 	}
 
-	template<typename _Fn>
-	inline _Fn * dynamic_library::get_symbol(const char * _symbol)
+	template<typename _Fn, typename>
+	inline typename std::remove_pointer<_Fn>::type * dynamic_library::get_symbol(const char * _symbol)
 	{
 		if (!handle_)
 			return NULL;
 
 #if MEGO_OS__WINDOWS__AVAILABLE
-		return (_Fn *)::GetProcAddress((HMODULE)handle_, _symbol);
+		return (typename std::remove_pointer<_Fn>::type *)::GetProcAddress((HMODULE)handle_, _symbol);
 #else
-		return (_Fn *)::dlsym(handle_, _symbol);
+		return (typename std::remove_pointer<_Fn>::type *)::dlsym(handle_, _symbol);
 #endif
 	}
 

@@ -4,9 +4,12 @@
 
 #include "meme/variable_buffer_fwd.h"
 
-namespace memepp {
+#include <memepp/common.hpp>
 
+namespace memepp {
+inline namespace MMPP_NAMESPACE {
 	class variable_buffer;
+}
 
 	inline MemeVariableBuffer_Const_t to_pointer(const MemeVariableBufferStack_t& _stack)
 	{

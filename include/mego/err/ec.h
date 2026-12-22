@@ -1,25 +1,34 @@
-
+﻿
 #ifndef MEGO_ERROR_CODE_H_INCLUDED
 #define MEGO_ERROR_CODE_H_INCLUDED
 
 #include <stdint.h>
 
+#if defined(__cplusplus)
+extern "C" {
+#endif // defined(__cplusplus)
+
 typedef int mgec_t;
+typedef int mgrc_t;
 
-const char* mgec__name(mgec_t _ec);
-const char* mgec__desc(mgec_t _ec);
+// const char* mgec__name(mgec_t _ec);
+// const char* mgec__desc(mgec_t _ec);
 
-inline mgec_t mgec__from_sys_err(int _sys_err);
-inline mgec_t mgec__from_posix_err(int _posix_err);
+ //mgec_t mgec__from_sys_err  (int _sys_err);
+ //mgec_t mgec__from_posix_err(int _posix_err);
 
-#define MGEC__POSIX_OFFSET_BEGIN  -100000
-#define MGEC__POSIX_OFFSET_END    -199999
+#if defined(__cplusplus)
+}
+#endif 
 
-#define MGEC__OFFSET1_BEGIN        -200000
-#define MGEC__OFFSET1_END          -299999
+#define MGEC__POSIX_OFFSET_BEGIN  (-100000)
+#define MGEC__POSIX_OFFSET_END    (-199999)
 
-#define MGEC__OFFSET2_BEGIN        -300000
-#define MGEC__OFFSET2_END          -309999
+#define MGEC__OFFSET1_BEGIN       (-200000)
+#define MGEC__OFFSET1_END         (-299999)
+
+#define MGEC__OFFSET2_BEGIN       (-300000)
+#define MGEC__OFFSET2_END         (-309999)
 
 #define MGEC__OK          0      //< 成功 Success
 #define MGEC__ERR        -1      //< 未知错误 Unknown error
@@ -139,9 +148,9 @@ inline mgec_t mgec__from_posix_err(int _posix_err);
 #define MGEC__INPROGRESS                (MGEC__POSIX_OFFSET_BEGIN - 115)    //< 操作正在进行中 Operation now in progress
 #define MGEC__STALE                     (MGEC__POSIX_OFFSET_BEGIN - 116)    //< 文件句柄过期 Stale NFS file handle
 #define MGEC__UCLEAN                    (MGEC__POSIX_OFFSET_BEGIN - 117)    //< 结构体已经清理 Structure needs cleaning
-#define MGEC__NOTNAM                    (MGEC__POSIX_OFFSET_BEGIN - 118)    //< 不是 XENIX 命名类型 Not a XENIX named type file
-#define MGEC__NAVAIL                    (MGEC__POSIX_OFFSET_BEGIN - 119)    //< 没有 XENIX semaphores available
-#define MGEC__ISNAM                     (MGEC__POSIX_OFFSET_BEGIN - 120)    //< 是 XENIX 命名类型 Is a named type file
+// #define MGEC__NOTNAM                    (MGEC__POSIX_OFFSET_BEGIN - 118)    //< 不是 XENIX 命名类型 Not a XENIX named type file
+// #define MGEC__NAVAIL                    (MGEC__POSIX_OFFSET_BEGIN - 119)    //< 没有 XENIX semaphores available
+// #define MGEC__ISNAM                     (MGEC__POSIX_OFFSET_BEGIN - 120)    //< 是 XENIX 命名类型 Is a named type file
 #define MGEC__REMOTEIO                  (MGEC__POSIX_OFFSET_BEGIN - 121)    //< 远程IO错误 Remote I/O error
 #define MGEC__DQUOT                     (MGEC__POSIX_OFFSET_BEGIN - 122)    //< 磁盘已满 Quota exceeded
 #define MGEC__NOMEDIUM                  (MGEC__POSIX_OFFSET_BEGIN - 123)    //< 没有中间介质 No medium found

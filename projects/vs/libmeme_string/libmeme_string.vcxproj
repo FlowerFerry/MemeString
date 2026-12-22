@@ -42,13 +42,13 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
     <ConfigurationType>DynamicLibrary</ConfigurationType>
     <UseDebugLibraries>true</UseDebugLibraries>
-    <PlatformToolset>v141</PlatformToolset>
+    <PlatformToolset>v142</PlatformToolset>
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
     <ConfigurationType>DynamicLibrary</ConfigurationType>
     <UseDebugLibraries>false</UseDebugLibraries>
-    <PlatformToolset>v141</PlatformToolset>
+    <PlatformToolset>v142</PlatformToolset>
     <WholeProgramOptimization>true</WholeProgramOptimization>
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
@@ -72,7 +72,7 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <LinkIncremental>true</LinkIncremental>
-    <IncludePath>../../../include;../../../include_private;$(IncludePath)</IncludePath>
+    <IncludePath>../../../3rdparty/cvector/include;../../../include;../../../include_private;$(IncludePath)</IncludePath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <LinkIncremental>true</LinkIncremental>
@@ -80,6 +80,7 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <LinkIncremental>false</LinkIncremental>
+    <IncludePath>../../../3rdparty/cvector/include;../../../include;../../../include_private;$(IncludePath)</IncludePath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <LinkIncremental>false</LinkIncremental>
@@ -91,7 +92,7 @@
       <WarningLevel>Level3</WarningLevel>
       <Optimization>Disabled</Optimization>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>WIN32;_DEBUG;LIBMEMESTRING_EXPORTS;_WINDOWS;_USRDLL;MEME_OPTION__BUILD_SHARED;MMOPT__HEADTAIL_MEMCHECK_ENABLED=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN32;_DEBUG;LIBMEMESTRING_EXPORTS;_WINDOWS;_USRDLL;MEME_OPTION__BUILD_SHARED;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
     </ClCompile>
     <Link>
@@ -106,8 +107,10 @@
       <WarningLevel>Level4</WarningLevel>
       <Optimization>Disabled</Optimization>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>_DEBUG;LIBMEMESTRING_EXPORTS;_WINDOWS;_USRDLL;MEME_OPTION__BUILD_SHARED;MMOPT__HEADTAIL_MEMCHECK_ENABLED=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_DEBUG;LIBMEMESTRING_EXPORTS;_WINDOWS;_USRDLL;MEME_OPTION__BUILD_SHARED;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <LanguageStandard_C>stdc11</LanguageStandard_C>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -123,7 +126,7 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>WIN32;NDEBUG;LIBMEMESTRING_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN32;NDEBUG;LIBMEMESTRING_EXPORTS;_WINDOWS;_USRDLL;MEME_OPTION__BUILD_SHARED;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
     </ClCompile>
     <Link>
@@ -144,6 +147,8 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>NDEBUG;LIBMEMESTRING_EXPORTS;_WINDOWS;_USRDLL;MEME_OPTION__BUILD_SHARED;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <LanguageStandard_C>stdc11</LanguageStandard_C>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -158,6 +163,7 @@
     <ClInclude Include="..\..\..\include\memepp\buffer_def.hpp" />
     <ClInclude Include="..\..\..\include\memepp\buffer_fwd.hpp" />
     <ClInclude Include="..\..\..\include\memepp\buffer_impl.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\buffer_tmpimpl.hpp" />
     <ClInclude Include="..\..\..\include\memepp\buffer_view.hpp" />
     <ClInclude Include="..\..\..\include\memepp\buffer_view_def.hpp" />
     <ClInclude Include="..\..\..\include\memepp\buffer_view_fwd.hpp" />
@@ -166,20 +172,23 @@
     <ClInclude Include="..\..\..\include\memepp\convert\common_def.hpp" />
     <ClInclude Include="..\..\..\include\memepp\convert\exprtk_ex.hpp" />
     <ClInclude Include="..\..\..\include\memepp\convert\fmt.hpp" />
-    <ClInclude Include="..\..\..\include\memepp\convert\qt\string.hpp" />
     <ClInclude Include="..\..\..\include\memepp\convert\rapidjson.hpp" />
     <ClInclude Include="..\..\..\include\memepp\convert\redis++.hpp" />
     <ClInclude Include="..\..\..\include\memepp\convert\self.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\convert\std\string_view.hpp" />
     <ClInclude Include="..\..\..\include\memepp\convert\std\u16string.hpp" />
     <ClInclude Include="..\..\..\include\memepp\convert\std\vector.hpp" />
     <ClInclude Include="..\..\..\include\memepp\convert\std\string.hpp" />
     <ClInclude Include="..\..\..\include\memepp\convert\uvw.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\convert\yyjson.hpp" />
     <ClInclude Include="..\..\..\include\memepp\errc.hpp" />
     <ClInclude Include="..\..\..\include\memepp\hash\std_hash.hpp" />
-    <ClInclude Include="..\..\..\include\memepp\iterator_basic.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\iterator.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\metatype_fwd.hpp" />
     <ClInclude Include="..\..\..\include\memepp\operation\std\string.hpp" />
     <ClInclude Include="..\..\..\include\memepp\operation\std\string_view.hpp" />
     <ClInclude Include="..\..\..\include\memepp\predef\macro_option.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\rune_iterator.hpp" />
     <ClInclude Include="..\..\..\include\memepp\split\self.hpp" />
     <ClInclude Include="..\..\..\include\memepp\string.hpp" />
     <ClInclude Include="..\..\..\include\memepp\string_def.hpp" />
@@ -189,12 +198,12 @@
     <ClInclude Include="..\..\..\include\memepp\string_builder_impl.hpp" />
     <ClInclude Include="..\..\..\include\memepp\string_fwd.hpp" />
     <ClInclude Include="..\..\..\include\memepp\string_impl.hpp" />
-    <ClInclude Include="..\..\..\include\memepp\string_templateimpl.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\string_tmpimpl.hpp" />
     <ClInclude Include="..\..\..\include\memepp\string_view.hpp" />
     <ClInclude Include="..\..\..\include\memepp\string_view_def.hpp" />
     <ClInclude Include="..\..\..\include\memepp\string_view_fwd.hpp" />
     <ClInclude Include="..\..\..\include\memepp\string_view_impl.hpp" />
-    <ClInclude Include="..\..\..\include\memepp\string_view_templateimpl.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\string_view_tmpimpl.hpp" />
     <ClInclude Include="..\..\..\include\memepp\variable_buffer.hpp" />
     <ClInclude Include="..\..\..\include\memepp\variable_buffer_def.hpp" />
     <ClInclude Include="..\..\..\include\memepp\variable_buffer_fwd.hpp" />
@@ -203,6 +212,47 @@
     <ClInclude Include="..\..\..\include\memepp\rune_def.hpp" />
     <ClInclude Include="..\..\..\include\memepp\rune_fwd.hpp" />
     <ClInclude Include="..\..\..\include\memepp\rune_impl.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\variant.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\variant_def.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\variant_fwd.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\variant_srcimpl.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\variant_tmpimpl.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\varts.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\varts_def.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\varts_fwd.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\varts_srcimpl.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\varts_tmpimpl.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\common.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\compare\std\string.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\compare\std\vector.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\convert\asio.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\convert\nlohmann_json.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\convert\qcbor.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\convert\std\c_str.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\convert\std\map.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\convert\std\wstring.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\convert\toml11.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\dll.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\hash\std\hash.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\help\string_trim_if_helper.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\join\self.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\multi_buffer_view.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\native.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\to_string.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\to_string_def.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\to_string_srcimpl.hpp" />
+    <ClInclude Include="..\..\..\include\meme\\searcher.h" />
+    <ClInclude Include="..\..\..\include\memepp\\searcher.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\\buffer_span.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\\buffer_span_def.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\\buffer_span_fwd.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\\buffer_span_impl.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\\string_span.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\\string_span_def.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\\string_span_fwd.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\\string_span_impl.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\\convert\\std\\u8string.hpp" />
+    <ClInclude Include="..\..\..\include\memepp\\convert\\std\\u32string.hpp" />
     <ClInclude Include="..\..\..\include\meme\buffer.h" />
     <ClInclude Include="..\..\..\include\meme\buffer_fwd.h" />
     <ClInclude Include="..\..\..\include\meme\common.h" />
@@ -228,6 +278,16 @@
     <ClInclude Include="..\..\..\include\meme\variable_buffer.h" />
     <ClInclude Include="..\..\..\include\meme\variable_buffer_fwd.h" />
     <ClInclude Include="..\..\..\include\meme\rune.h" />
+    <ClInclude Include="..\..\..\include\meme\variant.h" />
+    <ClInclude Include="..\..\..\include\meme\variant_fwd.h" />
+    <ClInclude Include="..\..\..\include\meme\conc\atomic.h" />
+    <ClInclude Include="..\..\..\include\meme\conc\atomic_fwd.h" />
+    <ClInclude Include="..\..\..\include\meme\native.h" />
+    <ClInclude Include="..\..\..\include\meme\predef\macro_option.h" />
+    <ClInclude Include="..\..\..\include\meme\simd\simd.h" />
+    <ClInclude Include="..\..\..\include\meme\thrd\spinlock.h" />
+    <ClInclude Include="..\..\..\include\meme\version.h" />
+    <ClInclude Include="..\..\..\include\meme\varts_fwd.h" />
     <ClInclude Include="..\..\..\include_private\meme\impl\algorithm.h" />
     <ClInclude Include="..\..\..\include_private\meme\impl\atomic.h" />
     <ClInclude Include="..\..\..\include_private\meme\impl\atomic_fwd.h" />
@@ -241,19 +301,41 @@
     <ClInclude Include="..\..\..\include_private\meme\impl\string_p__user.h" />
     <ClInclude Include="..\..\..\include_private\meme\impl\utf\converter.h" />
     <ClInclude Include="..\..\..\include_private\meme\impl\utf\converter_list.h" />
+    <ClInclude Include="..\..\..\include_private\meme\impl\variant.h" />
+    <ClInclude Include="..\..\..\include_private\meme\impl\variable_buffer.h" />
+    <ClInclude Include="..\..\..\include_private\meme\impl\conc\msvc_atomic.h" />
+    <ClInclude Include="..\..\..\include_private\meme\impl\conc\msvc_atomic_fwd.h" />
+    <ClInclude Include="..\..\..\include_private\meme\impl\conc\native_atomic.h" />
+    <ClInclude Include="..\..\..\include_private\meme\impl\conc\native_atomic_fwd.h" />
+    <ClInclude Include="..\..\..\include_private\meme\impl\conc\std_atomic.h" />
+    <ClInclude Include="..\..\..\include_private\meme\impl\conc\std_atomic_fwd.h" />
+    <ClInclude Include="..\..\..\include_private\meme\impl\simd\simd.h" />
+    <ClInclude Include="..\..\..\include_private\meme\impl\simd\simd_fwd.h" />
     <ClInclude Include="targetver.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\..\src\meme_buffer.c" />
+    <ClCompile Include="..\..\..\src\meme_conc_atomic.c" />
+    <ClCompile Include="..\..\..\src\meme_impl__string_large.c" />
+    <ClCompile Include="..\..\..\src\meme_impl__string_medium.c" />
+    <ClCompile Include="..\..\..\src\meme_impl__string_small.c" />
+    <ClCompile Include="..\..\..\src\meme_impl__string_user.c" />
     <ClCompile Include="..\..\..\src\meme_memory.c" />
+    <ClCompile Include="..\..\..\src\meme_other.c" />
+    <ClCompile Include="..\..\..\src\meme_simd_handler.c" />
     <ClCompile Include="..\..\..\src\meme_string_builder.c" />
     <ClCompile Include="..\..\..\src\meme_utf_converter.c" />
+    <ClCompile Include="..\..\..\src\meme_utf_u16rune.c" />
+    <ClCompile Include="..\..\..\src\meme_utf_u32rune.c" />
+    <ClCompile Include="..\..\..\src\meme_utf_u8rune.c" />
     <ClCompile Include="..\..\..\src\meme_variable_buffer.c" />
     <ClCompile Include="..\..\..\src\meme_atomic__basics.c" />
     <ClCompile Include="..\..\..\src\meme_impl__algorithm.c" />
     <ClCompile Include="..\..\..\src\meme_string__basics.c" />
     <ClCompile Include="..\..\..\src\meme_string__stack.c" />
     <ClCompile Include="..\..\..\src\meme_rune.c" />
+    <ClCompile Include="..\..\..\src\meme_variant.c" />
+    <ClCompile Include="..\..\..\src\meme_searcher.c" />
     <ClCompile Include="dllmain.cpp" />
   </ItemGroup>
   <ItemGroup>

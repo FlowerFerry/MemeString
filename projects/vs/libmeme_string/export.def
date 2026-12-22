@@ -1,7 +1,9 @@
-LIBRARY libmeme_string
+﻿LIBRARY libmeme_string
 
 EXPORTS
+    ; indexs: 1 ~ 299
     MemeStringStack_init @1
+    ; DEPRECATED
     MemeStringStack_getInitObject @2
     MemeStringStack_initTakeOverUserObject @3
     MemeStringStack_initByOther @4
@@ -16,17 +18,29 @@ EXPORTS
     MemeStringStack_assign @13
     MemeStringStack_assignByU8bytes @14
     MemeStringStack_assignByBuffer @15
+    ; DEPRECATED
     MemeStringStack_mid @16
+    ; DEPRECATED
     MemeStringStack_toEnUpper @17
+    ; DEPRECATED
     MemeStringStack_toEnLower @18
+    ; DEPRECATED
     MemeStringStack_trimSpace @19
+    ; DEPRECATED
     MemeStringStack_trimLeftSpace @20
+    ; DEPRECATED
     MemeStringStack_trimRightSpace @21
+    ; DEPRECATED
     MemeStringStack_trimByCuts @22
+    ; DEPRECATED
     MemeStringStack_trimByCondByteFunc @23
+    ; DEPRECATED
     MemeStringStack_toValidUtf8 @24
+    ; DEPRECATED
     MemeStringStack_mappingConvert @25
+    ; DEPRECATED
     MemeStringStack_vformatInCstyle_v2 @26
+    ; DEPRECATED
     MemeStringStack_formatInCstyle_v2 @27
     MemeBufferStack_init @28
     MemeBufferStack_initByOther @29
@@ -79,6 +93,7 @@ EXPORTS
     MemeString_startsMatchWithUtf8bytes @76
     MemeString_endsMatchWithOther @77
     MemeString_endsMatchWithUtf8bytes @78
+    ; DEPRECATED
     MemeString_split @79
     MemeString_writeU16Chars @80
     MemeString_byteData @81
@@ -158,28 +173,566 @@ EXPORTS
     mmsmem_get_calloc_func @155
     mmsmem_get_realloc_func @156
     mmsmem_get_free_func @157
+    ; DEPRECATED
     mmsmem_malloc @158
+    ; DEPRECATED
     mmsmem_calloc @159
+    ; DEPRECATED
     mmsmem_realloc @160
+    ; DEPRECATED
     mmsmem_free @161
+    ; DEPRECATED
     mmsstk_init @162
+    ; DEPRECATED
     mmsstk_init_by_other @163
+    ; DEPRECATED
     mmsstk_init_by_buf @164
+    ; DEPRECATED
     mmsstk_init_by_utf8 @165
+    ; DEPRECATED
     mmsstk_init_by_utf8_v2 @166
+    ; DEPRECATED
     mmsstk_init_by_hexs @167
+    ; DEPRECATED
     mmsstk_init_by_user @168
+    ; DEPRECATED
     mmsstk_uninit @169
+    ; DEPRECATED
     mmsstk_reset @170
+    ; DEPRECATED
     mms_assign @171
+    ; DEPRECATED
     mms_assign_by_utf8 @172
+    ; DEPRECATED
     mms_assign_by_buf @173
     MemeStringOption_getStorageMediumLimit @174
     MemeStringOption_setStorageMediumLimit @175
-    ; ÌÔÌ­
+    ; DEPRECATED
     MemeStringStack_vformatInCstyle @176
-    ; ÌÔÌ­
+    ; DEPRECATED
     MemeStringStack_formatInCstyle @177
     MemeString_checkHeadTailMemory @178
     MemeString_compare @179
-    
+    MemeStringStack_initByRune @180
+    ; DEPRECATED
+    MemeStringStack_getRepeat @181
+    ; DEPRECATED
+    MemeStringStack_replace @182
+    MemeString_indexOfWithUtf8bytesAndSizeLimit @183
+    ; DEPRECATED
+    MemeString_splitByCondByteFunc @184
+    MemeString_writeBytes @185
+    ; DEPRECATED
+    MemeStringStack_concat @186
+    ; DEPRECATED
+    MemeString_containsOnlyAscii @187
+    mmutf_u8rune_char_size @188
+    mmutf_u8rune_valid @189
+    mmutf_u8char_size_from16 @190
+    mmutf_u8char_size_from32 @191
+    mmutf_u8rune_get_u32 @192
+    mmutf_u8rune_set_u32 @193
+    mmutf_u16rune_char_size @194
+    mmutf_u16rune_valid @195
+    mmutf_u16char_size_from8 @196
+    mmutf_u16char_size_from32 @197
+    mmutf_u16rune_get_u32 @198
+    mmutf_u16rune_set_u32 @199
+    mmutf_u32rune_char_size @200
+    mmutf_u32rune_valid @201
+    mmutf_u32char_size_from8 @202
+    mmutf_u32char_size_from16 @203
+    mmutf_u32rune_get_u32 @204
+    mmutf_u32rune_set_u32 @205
+    MemeVariantStack_init @206
+    MemeVariantStack_initByOther @207
+    MemeVariantStack_initByMove @208
+    MemeVariantStack_initByByte @209
+    MemeVariantStack_initByChar @210
+    MemeVariantStack_initByWChar @211
+    MemeVariantStack_initByInt64 @212
+    MemeVariantStack_initByUInt64 @213
+    MemeVariantStack_initByDouble @214
+    MemeVariantStack_initByString @215
+    MemeVariantStack_initByBuffer @216
+    MemeVariantStack_initByVariableBuffer @217
+    MemeVariantStack_initByRune @218
+    MemeVariantStack_unInit @219
+    MemeVariantStack_assign @220
+    MemeVariantStack_swap @221
+    MemeVariantStack_reset @222
+    MemeVariantStack_typeId @223
+    MemeVariantStack_isNull @224
+    MemeVariantStack_isByte @225
+    MemeVariantStack_isChar @226
+    MemeVariantStack_isWChar @227
+    MemeVariantStack_isInt64 @228
+    MemeVariantStack_isUInt64 @229
+    MemeVariantStack_isDouble @230
+    MemeVariantStack_isString @231
+    MemeVariantStack_isBuffer @232
+    MemeVariantStack_isVariableBuffer @233
+    MemeVariantStack_isRune @234
+    MemeVariantStack_isUser @235
+    MemeVariantStack_isType @236
+    MemeVariantStack_setNull @237
+    MemeVariantStack_setByte @238
+    MemeVariantStack_setChar @239
+    MemeVariantStack_setWChar @240
+    MemeVariantStack_setInt64 @241
+    MemeVariantStack_setUInt64 @242
+    MemeVariantStack_setDouble @243
+    MemeVariantStack_setString @244
+    MemeVariantStack_setBuffer @245
+    MemeVariantStack_setVariableBuffer @246
+    MemeVariantStack_setRune @247
+    MemeVariantStack_getByte @248
+    MemeVariantStack_getChar @249
+    MemeVariantStack_getWChar @250
+    MemeVariantStack_getInt64 @251
+    MemeVariantStack_getUInt64 @252
+    MemeVariantStack_getDouble @253
+    MemeVariantStack_getString @254
+    MemeVariantStack_getBuffer @255
+    MemeVariantStack_getVariableBuffer @256
+    MemeVariantStack_getRune @257
+    MemeVariantStack_getStringView @258
+    MemeVariantStack_getBufferView @259
+    MemeString_assign @260
+    MemeStringStack_initAndConditionalConvert @261
+    MemeBufferStack_initAndConditionalConvert @262
+    MemeVariantStack_initAndConditionalConvert @263
+    MemeStringBuilder_appendArgByOther @264
+    mmutf_u8rune_prev_char_size @265
+    MemeString_isOnlyAscii @266
+    MemeString_indexOfUtf8bytes @267
+    MemeString_indexOfOther @268
+    MemeString_lastIndexOfUtf8bytes @269
+    MemeString_lastIndexOfOther @270
+    MemeRuneIndex_isSpace @271
+    MemeRuneIndex_isFullWidthDigit @272
+    MemeRuneIndex_isChineseDigit @273
+    MemeVariantStack_convToDouble @274
+    MemeVariantStack_convToInt @275
+    MemeVariantStack_convToUInt @276
+    MemeVariantStack_setInt @277
+    MemeVariantStack_setUInt @278
+    ; DEPRECATED
+    MemeStringStack_vformatWithLimitInCstyle @279
+    MemeVariableBuffer_resizeAndOverwrite @280
+    MemeString_foreach @281
+    MemeString_compareByUtf8bytes @282
+    MemeString_runeFront @283
+    MemeString_runeBack @284
+    MemeString_reset @285
+    MemeStringOption_getStorageSmallLimit @286
+    MemeString_front @287
+    MemeString_back @288
+    mmver_num @298
+    mmver_str @299
+    ; mmconc_atomic_* indexs: 300 ~ 599
+    mmconc_atomic_bl_base_init @300
+    mmconc_atomic_i8_base_init @301
+    mmconc_atomic_u8_base_init @302
+    mmconc_atomic_i16_base_init @303
+    mmconc_atomic_u16_base_init @304
+    mmconc_atomic_i32_base_init @305
+    mmconc_atomic_u32_base_init @306
+    mmconc_atomic_i64_base_init @307
+    mmconc_atomic_u64_base_init @308
+    mmconc_atomic_bl_base_is_lock_free @309
+    mmconc_atomic_i8_base_is_lock_free @310
+    mmconc_atomic_u8_base_is_lock_free @311
+    mmconc_atomic_i16_base_is_lock_free @312
+    mmconc_atomic_u16_base_is_lock_free @313
+    mmconc_atomic_i32_base_is_lock_free @314
+    mmconc_atomic_u32_base_is_lock_free @315
+    mmconc_atomic_i64_base_is_lock_free @316
+    mmconc_atomic_u64_base_is_lock_free @317
+    mmconc_atomic_bl_base_store_explicit @318
+    mmconc_atomic_i8_base_store_explicit @319
+    mmconc_atomic_u8_base_store_explicit @320
+    mmconc_atomic_i16_base_store_explicit @321
+    mmconc_atomic_u16_base_store_explicit @322
+    mmconc_atomic_i32_base_store_explicit @323
+    mmconc_atomic_u32_base_store_explicit @324
+    mmconc_atomic_i64_base_store_explicit @325
+    mmconc_atomic_u64_base_store_explicit @326
+    mmconc_atomic_bl_base_load_explicit @327
+    mmconc_atomic_i8_base_load_explicit @328
+    mmconc_atomic_u8_base_load_explicit @329
+    mmconc_atomic_i16_base_load_explicit @330
+    mmconc_atomic_u16_base_load_explicit @331
+    mmconc_atomic_i32_base_load_explicit @332
+    mmconc_atomic_u32_base_load_explicit @333
+    mmconc_atomic_i64_base_load_explicit @334
+    mmconc_atomic_u64_base_load_explicit @335
+    mmconc_atomic_bl_base_exchange_explicit @336
+    mmconc_atomic_i8_base_exchange_explicit @337
+    mmconc_atomic_u8_base_exchange_explicit @338
+    mmconc_atomic_i16_base_exchange_explicit @339
+    mmconc_atomic_u16_base_exchange_explicit @340
+    mmconc_atomic_i32_base_exchange_explicit @341
+    mmconc_atomic_u32_base_exchange_explicit @342
+    mmconc_atomic_i64_base_exchange_explicit @343
+    mmconc_atomic_u64_base_exchange_explicit @344
+    mmconc_atomic_bl_base_compare_exchange_strong_explicit @345
+    mmconc_atomic_i8_base_compare_exchange_strong_explicit @346
+    mmconc_atomic_u8_base_compare_exchange_strong_explicit @347
+    mmconc_atomic_i16_base_compare_exchange_strong_explicit @348
+    mmconc_atomic_u16_base_compare_exchange_strong_explicit @349
+    mmconc_atomic_i32_base_compare_exchange_strong_explicit @350
+    mmconc_atomic_u32_base_compare_exchange_strong_explicit @351
+    mmconc_atomic_i64_base_compare_exchange_strong_explicit @352
+    mmconc_atomic_u64_base_compare_exchange_strong_explicit @353
+    mmconc_atomic_bl_base_compare_exchange_weak_explicit @354
+    mmconc_atomic_i8_base_compare_exchange_weak_explicit @355
+    mmconc_atomic_u8_base_compare_exchange_weak_explicit @356
+    mmconc_atomic_i16_base_compare_exchange_weak_explicit @357
+    mmconc_atomic_u16_base_compare_exchange_weak_explicit @358
+    mmconc_atomic_i32_base_compare_exchange_weak_explicit @359
+    mmconc_atomic_u32_base_compare_exchange_weak_explicit @360
+    mmconc_atomic_i64_base_compare_exchange_weak_explicit @361
+    mmconc_atomic_u64_base_compare_exchange_weak_explicit @362
+    mmconc_atomic_i8_base_fetch_add_explicit @363
+    mmconc_atomic_u8_base_fetch_add_explicit @364
+    mmconc_atomic_i16_base_fetch_add_explicit @365
+    mmconc_atomic_u16_base_fetch_add_explicit @366
+    mmconc_atomic_i32_base_fetch_add_explicit @367
+    mmconc_atomic_u32_base_fetch_add_explicit @368
+    mmconc_atomic_i64_base_fetch_add_explicit @369
+    mmconc_atomic_u64_base_fetch_add_explicit @370
+    mmconc_atomic_i8_base_fetch_sub_explicit @371
+    mmconc_atomic_u8_base_fetch_sub_explicit @372
+    mmconc_atomic_i16_base_fetch_sub_explicit @373
+    mmconc_atomic_u16_base_fetch_sub_explicit @374
+    mmconc_atomic_i32_base_fetch_sub_explicit @375
+    mmconc_atomic_u32_base_fetch_sub_explicit @376
+    mmconc_atomic_i64_base_fetch_sub_explicit @377
+    mmconc_atomic_u64_base_fetch_sub_explicit @378
+    mmconc_atomic_i8_base_fetch_or_explicit @379
+    mmconc_atomic_u8_base_fetch_or_explicit @380
+    mmconc_atomic_i16_base_fetch_or_explicit @381
+    mmconc_atomic_u16_base_fetch_or_explicit @382
+    mmconc_atomic_i32_base_fetch_or_explicit @383
+    mmconc_atomic_u32_base_fetch_or_explicit @384
+    mmconc_atomic_i64_base_fetch_or_explicit @385
+    mmconc_atomic_u64_base_fetch_or_explicit @386
+    mmconc_atomic_i8_base_fetch_xor_explicit @387
+    mmconc_atomic_u8_base_fetch_xor_explicit @388
+    mmconc_atomic_i16_base_fetch_xor_explicit @389
+    mmconc_atomic_u16_base_fetch_xor_explicit @390
+    mmconc_atomic_i32_base_fetch_xor_explicit @391
+    mmconc_atomic_u32_base_fetch_xor_explicit @392
+    mmconc_atomic_i64_base_fetch_xor_explicit @393
+    mmconc_atomic_u64_base_fetch_xor_explicit @394
+    mmconc_atomic_i8_base_fetch_and_explicit @395
+    mmconc_atomic_u8_base_fetch_and_explicit @396
+    mmconc_atomic_i16_base_fetch_and_explicit @397
+    mmconc_atomic_u16_base_fetch_and_explicit @398
+    mmconc_atomic_i32_base_fetch_and_explicit @399
+    mmconc_atomic_u32_base_fetch_and_explicit @400
+    mmconc_atomic_i64_base_fetch_and_explicit @401
+    mmconc_atomic_u64_base_fetch_and_explicit @402
+    mmconc_atomic_flag_base_test_and_set_explicit @403
+    mmconc_atomic_flag_base_clear_explicit @404
+    mmconc_atomic_flag_base_init @405
+    mmmem_malloc @600
+    mmmem_calloc @601
+    mmmem_realloc @602
+    mmmem_free @603
+    MemeStringStack_regSize @3000
+    MemeStringStack_objSize @3001
+    MemeStringStack_mid_v2 @3002
+    MemeStringStack_concat_v2 @3003
+    MemeStringStack_split @3004
+    MemeStringStack_vformatWithLimitInCstyle_v2 @3005
+    MemeStringStack_formatWithLimitInCstyle @3006
+    MemeStringStack_toEnUpper_v2 @3007
+    MemeStringStack_toEnLower_v2 @3008
+    MemeStringStack_trimSpace_v2 @3009
+    MemeStringStack_trimLeftSpace_v2 @3010
+    MemeStringStack_trimRightSpace_v2 @3011
+    MemeStringStack_getRepeat_v2 @3012
+    MemeStringStack_toValidUtf8_v2 @3013
+    MemeStringStack_replace_v2 @3014
+    MemeStringStack_trimByCuts_v2 @3015
+    MemeStringStack_trimByCondByteFunc_v2 @3016
+    MemeStringStack_splitByCondByteFunc @3017
+    MemeStringStack_mappingConvert_v2 @3018
+    MemeStringStack_fromUInt16 @3019
+    MemeStringStack_fromUInt32 @3020
+    MemeStringStack_fromUInt64 @3021
+    MemeStringStack_trimByCondRuneFunc @3022
+    MemeStringStack_trimPrefix @3023
+    MemeStringStack_trimSuffix @3024
+    MemeStringStack_join @3025
+    MemeStringStack_fromInt16 @3026
+    MemeStringStack_fromInt32 @3027
+    MemeStringStack_fromInt64 @3028
+    MemeStringStack_reverse @3029
+    MemeBufferStack_regSize @4000
+    MemeBufferStack_objSize @4001
+    MemeBufferStack_split @4002
+    MemeBufferStack_slice @4003
+    MemeVariableBufferStack_regSize @5000
+    MemeVariableBufferStack_objSize @5001
+    MemeVariableBufferStack_split @5002
+    MemeStringBuilderStack_regSize @6000
+    MemeStringBuilderStack_objSize @6001
+    MemeStringBuilderStack_release @6002
+    MemeVariantStack_regSize @7000
+    MemeVariantStack_objSize @7001
+    MemeVariantStack_initByDump @7002
+    MemeStringViewUnsafeStack_split @8002
+    ; mmsimd_* indexs: 12000 ~
+    mmsimd_i8_add @12000
+    mmsimd_i8_add_scalar @12001
+    mmsimd_i8_sub @12002
+    mmsimd_i8_sub_scalar @12003
+    mmsimd_i8_mul @12004
+    mmsimd_i8_mul_scalar @12005
+    mmsimd_i8_div @12006
+    mmsimd_i8_div_scalar @12007
+    mmsimd_u8_add @12008
+    mmsimd_u8_add_scalar @12009
+    mmsimd_u8_sub @12010
+    mmsimd_u8_sub_scalar @12011
+    mmsimd_u8_mul @12012
+    mmsimd_u8_mul_scalar @12013
+    mmsimd_u8_div @12014
+    mmsimd_u8_div_scalar @12015
+    mmsimd_i8_to_i16 @12016
+    mmsimd_i8_to_u16 @12017
+    mmsimd_i8_to_i32 @12018
+    mmsimd_i8_to_u32 @12019
+    mmsimd_i8_to_i64 @12020
+    mmsimd_i8_to_u64 @12021
+    mmsimd_i8_to_f32 @12022
+    mmsimd_i8_to_f64 @12023
+    mmsimd_u8_to_i16 @12024
+    mmsimd_u8_to_u16 @12025
+    mmsimd_u8_to_i32 @12026
+    mmsimd_u8_to_u32 @12027
+    mmsimd_u8_to_i64 @12028
+    mmsimd_u8_to_u64 @12029
+    mmsimd_u8_to_f32 @12030
+    mmsimd_u8_to_f64 @12031
+    mmsimd_i16_add @12032
+    mmsimd_i16_add_scalar @12033
+    mmsimd_i16_sub @12034
+    mmsimd_i16_sub_scalar @12035
+    mmsimd_i16_mul @12036
+    mmsimd_i16_mul_scalar @12037
+    mmsimd_i16_div @12038
+    mmsimd_i16_div_scalar @12039
+    mmsimd_u16_add @12040
+    mmsimd_u16_add_scalar @12041
+    mmsimd_u16_sub @12042
+    mmsimd_u16_sub_scalar @12043
+    mmsimd_u16_mul @12044
+    mmsimd_u16_mul_scalar @12045
+    mmsimd_u16_div @12046
+    mmsimd_u16_div_scalar @12047
+    mmsimd_i16_to_i8 @12048
+    mmsimd_i16_to_u8 @12049
+    mmsimd_i16_to_i32 @12050
+    mmsimd_i16_to_u32 @12051
+    mmsimd_i16_to_i64 @12052
+    mmsimd_i16_to_u64 @12053
+    mmsimd_i16_to_f32 @12054
+    mmsimd_i16_to_f64 @12055
+    mmsimd_u16_to_i8 @12056
+    mmsimd_u16_to_u8 @12057
+    mmsimd_u16_to_i32 @12058
+    mmsimd_u16_to_u32 @12059
+    mmsimd_u16_to_i64 @12060
+    mmsimd_u16_to_u64 @12061
+    mmsimd_u16_to_f32 @12062
+    mmsimd_u16_to_f64 @12063
+    mmsimd_i32_add @12064
+    mmsimd_i32_add_scalar @12065
+    mmsimd_i32_sub @12066
+    mmsimd_i32_sub_scalar @12067
+    mmsimd_i32_mul @12068
+    mmsimd_i32_mul_scalar @12069
+    mmsimd_i32_div @12070
+    mmsimd_i32_div_scalar @12071
+    mmsimd_u32_add @12072
+    mmsimd_u32_add_scalar @12073
+    mmsimd_u32_sub @12074
+    mmsimd_u32_sub_scalar @12075
+    mmsimd_u32_mul @12076
+    mmsimd_u32_mul_scalar @12077
+    mmsimd_u32_div @12078
+    mmsimd_u32_div_scalar @12079
+    mmsimd_i32_to_i8 @12080
+    mmsimd_i32_to_u8 @12081
+    mmsimd_i32_to_i16 @12082
+    mmsimd_i32_to_u16 @12083
+    mmsimd_i32_to_i64 @12084
+    mmsimd_i32_to_u64 @12085
+    mmsimd_i32_to_f32 @12086
+    mmsimd_i32_to_f64 @12087
+    mmsimd_u32_to_i8 @12088
+    mmsimd_u32_to_u8 @12089
+    mmsimd_u32_to_i16 @12090
+    mmsimd_u32_to_u16 @12091
+    mmsimd_u32_to_i64 @12092
+    mmsimd_u32_to_u64 @12093
+    mmsimd_u32_to_f32 @12094
+    mmsimd_u32_to_f64 @12095
+    mmsimd_i64_add @12096
+    mmsimd_i64_add_scalar @12097
+    mmsimd_i64_sub @12098
+    mmsimd_i64_sub_scalar @12099
+    mmsimd_i64_mul @12100
+    mmsimd_i64_mul_scalar @12101
+    mmsimd_i64_div @12102
+    mmsimd_i64_div_scalar @12103
+    mmsimd_u64_add @12104
+    mmsimd_u64_add_scalar @12105
+    mmsimd_u64_sub @12106
+    mmsimd_u64_sub_scalar @12107
+    mmsimd_u64_mul @12108
+    mmsimd_u64_mul_scalar @12109
+    mmsimd_u64_div @12110
+    mmsimd_u64_div_scalar @12111
+    mmsimd_i64_to_i8 @12112
+    mmsimd_i64_to_u8 @12113
+    mmsimd_i64_to_i16 @12114
+    mmsimd_i64_to_u16 @12115
+    mmsimd_i64_to_i32 @12116
+    mmsimd_i64_to_u32 @12117
+    mmsimd_i64_to_f32 @12118
+    mmsimd_i64_to_f64 @12119
+    mmsimd_u64_to_i8 @12120
+    mmsimd_u64_to_u8 @12121
+    mmsimd_u64_to_i16 @12122
+    mmsimd_u64_to_u16 @12123
+    mmsimd_u64_to_i32 @12124
+    mmsimd_u64_to_u32 @12125
+    mmsimd_u64_to_f32 @12126
+    mmsimd_u64_to_f64 @12127
+    mmsimd_f32_add @12128
+    mmsimd_f32_add_scalar @12129
+    mmsimd_f32_sub @12130
+    mmsimd_f32_sub_scalar @12131
+    mmsimd_f32_mul @12132
+    mmsimd_f32_mul_scalar @12133
+    mmsimd_f32_div @12134
+    mmsimd_f32_div_scalar @12135
+    mmsimd_f32_to_i8 @12136
+    mmsimd_f32_to_u8 @12137
+    mmsimd_f32_to_i16 @12138
+    mmsimd_f32_to_u16 @12139
+    mmsimd_f32_to_i32 @12140
+    mmsimd_f32_to_u32 @12141
+    mmsimd_f32_to_i64 @12142
+    mmsimd_f32_to_u64 @12143
+    mmsimd_f32_to_f64 @12144
+    mmsimd_f64_add @12145
+    mmsimd_f64_add_scalar @12146
+    mmsimd_f64_sub @12147
+    mmsimd_f64_sub_scalar @12148
+    mmsimd_f64_mul @12149
+    mmsimd_f64_mul_scalar @12150
+    mmsimd_f64_div @12151
+    mmsimd_f64_div_scalar @12152
+    mmsimd_f64_to_i8 @12153
+    mmsimd_f64_to_u8 @12154
+    mmsimd_f64_to_i16 @12155
+    mmsimd_f64_to_u16 @12156
+    mmsimd_f64_to_i32 @12157
+    mmsimd_f64_to_u32 @12158
+    mmsimd_f64_to_i64 @12159
+    mmsimd_f64_to_u64 @12160
+    mmsimd_f64_to_f32 @12161
+    mmsimd_i16_fill @12162
+    mmsimd_u16_fill @12163
+    mmsimd_i32_fill @12164
+    mmsimd_u32_fill @12165
+    mmsimd_i64_fill @12166
+    mmsimd_u64_fill @12167
+    mmsimd_f32_fill @12168
+    mmsimd_f64_fill @12169
+    mmsimd_i8_find @12170
+    mmsimd_u8_find @12171
+    mmsimd_i16_find @12172
+    mmsimd_u16_find @12173
+    mmsimd_i32_find @12174
+    mmsimd_u32_find @12175
+    mmsimd_i64_find @12176
+    mmsimd_u64_find @12177
+    ; mmsimd_f32_find @12178
+    ; mmsimd_f64_find @12179
+    mmsimd_i8_rfind @12180
+    mmsimd_u8_rfind @12181
+    mmsimd_i16_rfind @12182
+    mmsimd_u16_rfind @12183
+    mmsimd_i32_rfind @12184
+    mmsimd_u32_rfind @12185
+    mmsimd_i64_rfind @12186
+    mmsimd_u64_rfind @12187
+    ; mmsimd_f32_rfind @12188
+    ; mmsimd_f64_rfind @12189
+    mmsimd_i8_clamp @12190
+    mmsimd_u8_clamp @12191
+    mmsimd_i16_clamp @12192
+    mmsimd_u16_clamp @12193
+    mmsimd_i32_clamp @12194
+    mmsimd_u32_clamp @12195
+    mmsimd_i64_clamp @12196
+    mmsimd_u64_clamp @12197
+    mmsimd_f32_clamp @12198
+    mmsimd_f64_clamp @12199
+    mmsimd_u8_find_dual_val @12200
+    mmsimd_u8_rfind_dual_val @12201
+    mmsimd_u8_find_dual_pos @12202
+    MemeBuffer_availableByteCapacity @20000
+    MemeBuffer_compare @20001
+    MemeBuffer_compareWithBytes @20002
+    MemeVariableBuffer_startsMatchWithBytes @21000
+    MemeVariableBuffer_endsMatchWithBytes @21001
+    MemeVariableBuffer_insertWithByte @21002
+    MemeVariableBuffer_compare @21003
+    MemeVariableBuffer_compareWithBytes @21004
+    MemeVariableBuffer_lastIndexOfWithBytes @21005
+    MemeVariableBuffer_lastIndexOfWithOther @21006
+    MemeVariableBuffer_lastIndexOfWithByte @21007
+    MemeVariableBuffer_countWithBytes @21008
+    MemeVariableBuffer_countWithByte @21009
+    MemeVariableBuffer_replace @21010
+    MemeVariableBuffer_slice @21011
+    MemeVariableBuffer_prependWithByte @21012
+    MemeVariableBuffer_prependWithBytes @21013
+    MemeVariableBuffer_prependWithOther @21014
+    MemeVariableBuffer_reverse @21015
+    MemeStringBuilder_size @30000
+    MemeStringBuilder_isEmpty @30001
+    MemeStringBuilder_clear @30002
+    MemeStringBuilder_partCapacity @30003
+    MemeStringBuilder_partCount @30004
+    MemeStringBuilder_reserveParts @30005
+    MemeStringBuilder_appendArgByByte @30006
+    MemeStringBuilder_isEqualWithString @30007
+    MemeStringBuilder_isEqualWithBytes @30008
+    MemeStringBuilder_appendArgByRune @30009
+    MemeString_lastIndexOfWithByte @40000
+    ; --- MemeSearcherStack (Phase 2 reusable searcher) ---
+    MemeSearcherStack_init @50000
+    MemeSearcherStack_unInit @50001
+    MemeSearcherStack_find @50002
+    MemeSearcherStack_density @50003
+    MemeSearcherStack_resetDensity @50004
+    MemeSearcherStack_move @50005
+    MemeSearcherStack_swap @50006
+    MemeSearcherStack_needleSize @50007
+    MemeSearcherStack_errorCode @50008
+    MemeSearcherStack_state @50009
+    MemeSearcherStack_caseSensitivity @50010
+    MemeSearcherStack_initEmpty @50011
+    MemeSearcherStack_setFlags @50012
+    MemeSearcherStack_flags @50013
+    MemeSearcherStack_initByOther @50014
+        

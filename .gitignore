@@ -30,3 +30,23 @@
 *.exe
 *.out
 *.app
+
+# Build output directories (CMake/xmake trees and IDE config dirs, any depth)
+build*
+out/
+x64/
+Debug/
+Release/
+CMakeFiles/
+.xmake/
+deps/
+
+# Visual Studio per-solution state
+.vs/
+
+# Compiler/linker intermediates not covered by the extension rules above
+*.tlog
+*.idb
+*.ilk
+*.exp
+*.pdb

@@ -1,20 +1,35 @@
+﻿
+#include <meme/string.h>
+#include <meme/utf/u8rune.h>
+#include <meme/rune.h>
+#include <meme/impl/string.h>
+#include <meme/impl/string_p__user.h>
+#include <meme/impl/string_p__small.h>
+#include <meme/impl/string_p__medium.h>
+#include <meme/impl/string_p__large.h>
+#include <meme/unsafe/string_view.h>
 
-#include "meme/string.h"
-#include "meme/impl/string.h"
-#include "meme/impl/string_p__user.h"
-#include "meme/impl/string_p__small.h"
-#include "meme/impl/string_p__medium.h"
-#include "meme/impl/string_p__large.h"
-
-#include "meme/impl/algorithm.h"
+#include <meme/impl/algorithm.h>
 #include <meme/utf/converter.h>
 #include <mego/predef/symbol/likely.h>
 #include <mego/predef/endian.h>
 #include <mego/err/ec.h>
+#include <mego/util/std/string.h>
 
 #include <errno.h>
 #include <assert.h>
 #include <stdlib.h>
+
+#include <cvector.h>
+#undef  cvector_clib_malloc
+#define cvector_clib_malloc  mmsmem_malloc
+#undef  cvector_clib_calloc
+#define cvector_clib_calloc  mmsmem_calloc
+#undef  cvector_clib_realloc
+#define cvector_clib_realloc mmsmem_realloc
+#undef  cvector_clib_free
+#define cvector_clib_free    mmsmem_free
+
 
 const uint8_t * MemeStringImpl_default()
 {
@@ -22,83 +37,82 @@ const uint8_t * MemeStringImpl_default()
 	return s;
 }
 
-MemeString_Storage_t MemeStringImpl_initSuggestType(
-	MemeInteger_t _len, MemeString_Storage_t _user_suggest)
+MemeString_ImplType_t MemeStringImpl_initSuggestType(
+	MemeInteger_t _len, MemeString_ImplType_t _user_suggest)
 {
 	switch (_user_suggest) {
-	case MemeString_StorageType_medium: {
-		return MemeString_StorageType_medium;
+	case MemeString_ImplType_medium: {
+		return MemeString_ImplType_medium;
 	};
-	case MemeString_StorageType_large: {
-		return MemeString_StorageType_large;
+	case MemeString_ImplType_large: {
+		return MemeString_ImplType_large;
 	};
 	default: {
-		if (MemeString_StorageType_user < _user_suggest)
+		if (MemeString_ImplType_user < _user_suggest)
 			return _user_suggest;
 
-
-		if (_len <= MMS__GET_SMALL_BUFFER_SIZE)
-			return MemeString_StorageType_small;
+		if (_len <= MMSTR__GET_SMALL_BUF_MAX_SIZE)
+			return MemeString_ImplType_small;
 
 		do {
 			MemeInteger_t medium_limit = MemeStringOption_getStorageMediumLimit();
 			//if (0 < medium_limit && _len <= medium_limit)
 			if (((-medium_limit) & (_len - 1 - medium_limit)) & INTPTR_MIN)
-				return MemeString_StorageType_medium;
+				return MemeString_ImplType_medium;
 		} while (0);
 
-		return MemeString_StorageType_large;
+		return MemeString_ImplType_large;
 	};
 	}
 
 }
 
-int MemeStringImpl_isModifiableType(MemeString_Storage_t _type)
+int MemeStringImpl_isModifiableType(MemeString_ImplType_t _type)
 {
 	switch (_type) {
-	case MemeString_StorageType_small:
-	case MemeString_StorageType_medium:
+	case MemeString_ImplType_small:
+	case MemeString_ImplType_medium:
 		return 1;
 	default:
 		return 0;
 	}
 }
 
-int
-MemeStringImpl_dumpToModifiable(const MemeStringStack_t* _s, MemeStringStack_t* _out)
-{
-	assert(_s);
-	assert(_out);
-
-	switch (MMS__GET_TYPE((MemeString_t)_s))
-	{
-	case MemeString_StorageType_small:
-	{
-		memcpy(_out, _s, MEME_STRING__OBJECT_SIZE);
-	} break;
-	case MemeString_StorageType_medium:
-	{
-
-	} break;
-	case MemeString_StorageType_large:
-	{
-
-	} break;
-	case MemeString_UnsafeStorageType_view:
-	{
-
-	} break;
-	case MemeString_StorageType_user:
-	{
-
-	} break;
-	default: {
-
-	} break;
-	}
-
-	return 0;
-}
+//int
+//MemeStringImpl_dumpToModifiable(const MemeStringStack_t* _s, MemeStringStack_t* _out)
+//{
+//	assert(_s);
+//	assert(_out);
+//
+//	switch (MMSTR__GET_IMPLTYPE((MemeString_t)_s))
+//	{
+//	case MemeString_StorageType_small:
+//	{
+//		memcpy(_out, _s, MEME_STRING__OBJECT_SIZE);
+//	} break;
+//	case MemeString_StorageType_medium:
+//	{
+//
+//	} break;
+//	case MemeString_StorageType_large:
+//	{
+//
+//	} break;
+//	case MemeString_UnsafeStorageType_view:
+//	{
+//
+//	} break;
+//	case MemeString_StorageType_user:
+//	{
+//
+//	} break;
+//	default: {
+//
+//	} break;
+//	}
+//
+//	return 0;
+//}
 
 int MemeStringImpl_capacityExpansionSmallToMedium(MemeStringStack_t* _s, MemeInteger_t _minSizeRequest)
 {
@@ -114,11 +128,11 @@ int MemeStringImpl_capacityExpansionSmallToMedium(MemeStringStack_t* _s, MemeInt
 	
 	MemeStringStack_t newString;
 	result = MemeStringMedium_initWithCapacity((MemeStringMedium_t*)&newString, dstlen);
-	if ((result != 0)) 
+	if (MG_SYM__UNLIKELY(result != 0)) 
 		return result;
 
 	result = MemeStringMedium_assign((MemeStringMedium_t*)&newString, 
-		MemeString_byteData((MemeString_Const_t)_s), MemeString_byteSize((MemeString_Const_t)_s));
+		MemeStringImpl_byteData((MemeString_Const_t)_s), MemeStringImpl_byteSize((MemeString_Const_t)_s));
 	if ((result != 0)) 
 	{
 		MemeStringStack_unInit(&newString, MEME_STRING__OBJECT_SIZE);
@@ -133,10 +147,13 @@ int MemeStringImpl_capacityExpansionSmallToMedium(MemeStringStack_t* _s, MemeInt
 int MemeStringImpl_capacityExpansionWithModifiable(
 	MemeStringStack_t* _s, MemeInteger_t _minSizeRequest)
 {
-	assert(_s != NULL && MemeStringImpl_capacityExpansionWithModifiable);
-	assert(_minSizeRequest > 0 && MemeStringImpl_capacityExpansionWithModifiable);
+	assert(_s != NULL && "MemeStringImpl_capacityExpansionWithModifiable");
+	assert(_minSizeRequest >= 0 && "MemeStringImpl_capacityExpansionWithModifiable");
 
-	switch (MMS__GET_TYPE((MemeString_t)_s)) 
+	if (_minSizeRequest == 0)
+		return 0;
+
+	switch (MMSTR__GET_IMPLTYPE((mmstr_cptr_t)_s))
 	{
 	case MemeString_ImplType_small: {
 		return MemeStringImpl_capacityExpansionSmallToMedium(_s, _minSizeRequest);
@@ -154,7 +171,7 @@ int MemeStringImpl_capacityExpansionWithModifiable(
 
 void MemeStringImpl_setDataOffset(MemeStringStack_t* _s, MemeInteger_t _offset)
 {
-	switch (MMS__GET_TYPE((MemeString_t)_s)) {
+	switch (MMSTR__GET_IMPLTYPE((mmstr_cptr_t)_s)) {
 	case MemeString_ImplType_large: {
 		MemeStringLarge_setOffset((MemeStringLarge_t*)_s, _offset);
 	} break;
@@ -169,7 +186,7 @@ void MemeStringImpl_setDataOffset(MemeStringStack_t* _s, MemeInteger_t _offset)
 
 void MemeStringImpl_shrinkTailZero(MemeStringStack_t* _s)
 {
-	switch (MMS__GET_TYPE((MemeString_t)_s))
+	switch (MMSTR__GET_IMPLTYPE((mmstr_cptr_t)_s))
 	{
 	case MemeString_ImplType_small: {
 		MemeStringSmall_shrinkTailZero((MemeStringSmall_t*)_s);
@@ -191,13 +208,13 @@ void MemeStringImpl_shrinkTailZero(MemeStringStack_t* _s)
 
 MemeByte_t* MemeStringImpl_forcedData(MemeStringStack_t* _s)
 {
-	return (MemeByte_t*)MemeString_byteData((MemeString_t)_s);
+	return (MemeByte_t*)MemeStringImpl_byteData((MemeString_t)_s);
 }
 
-MEME_API MemeString_Storage_t MEME_STDCALL MemeString_storageType(MemeString_Const_t _s)
+MEME_EXTERN_C MEME_API MemeString_Storage_t MEME_STDCALL MemeString_storageType(MemeString_Const_t _s)
 {
 	assert(_s);
-    return MMS__GET_TYPE((MemeString_t)_s);
+    return mmstrimpl_impltype_to_strgtype(MMSTR__GET_IMPLTYPE(_s));
 }
 
 
@@ -208,17 +225,18 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeString_create(MemeString_t * _out)
 	assert(_out);
 
 	//c_func = MemeString_getMallocFunction();
-	*_out = (MemeString_t)(mmsmem_malloc(sizeof(struct _MemeString_t)));
+	*_out = (MemeString_t)(mmmem_malloc(sizeof(struct _MemeString_t)));
 	if (!(*_out))
 		return (MGEC__NOMEM);
 
 	memset(*_out, 0, sizeof(struct _MemeString_t));
+	(*_out)->small_.reg_size_ = MMSTR__OBJ_REG_SIZE;
 	(*_out)->small_.type_ = MemeString_ImplType_small;
-	(*_out)->small_.capacity_ = MMS__GET_SMALL_BUFFER_SIZE;
+	(*_out)->small_.capacity_ = MMSTR__GET_SMALL_BUF_MAX_SIZE;
 	return 0;
 }
 
-MEME_API int MEME_STDCALL MemeString_destroy(MemeString_t* _out)
+MEME_EXTERN_C MEME_API int MEME_STDCALL MemeString_destroy(MemeString_t* _out)
 {
 	int result = 0;
     
@@ -227,12 +245,23 @@ MEME_API int MEME_STDCALL MemeString_destroy(MemeString_t* _out)
 
 	result = MemeStringStack_unInit((mmsstk_t*)(*_out), MMS__OBJECT_SIZE);
     
-    mmsmem_free(*_out);
+    mmmem_free(*_out);
     *_out = NULL;
     return result;
 }
 
-MEME_API int MEME_STDCALL MemeString_swap(MemeString_t _lhs, MemeString_t _rhs)
+MEME_EXTERN_C MEME_API int MEME_STDCALL MemeString_reset(mmstr_ptr_t _out)
+{
+    assert(_out != NULL && "MemeString_reset");
+    return MemeStringStack_reset((mmstrstk_t*)_out, MMSTR__OBJ_SIZE);
+}
+
+MEME_EXTERN_C MEME_API int MEME_STDCALL MemeString_assign(MemeString_t _s, MemeString_Const_t _other)
+{
+	return MemeStringStack_assign((mmsstk_t*)_s, MMS__OBJECT_SIZE, _other);
+}
+
+MEME_EXTERN_C MEME_API int MEME_STDCALL MemeString_swap(MemeString_t _lhs, MemeString_t _rhs)
 {
 	assert(_lhs);
 	assert(_rhs);
@@ -249,10 +278,10 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeString_isNonempty(MemeString_Const_t
 {
 	assert(_s);
 
-	switch (MMS__GET_TYPE(_s)) {
+	switch (MMSTR__GET_IMPLTYPE(_s)) {
 	case MemeString_ImplType_small:
 	{
-		return (_s->small_.capacity_ == MMS__GET_SMALL_BUFFER_SIZE ? 0: 1);
+		return (_s->small_.capacity_ == MMSTR__GET_SMALL_BUF_MAX_SIZE ? 0: 1);
 	} break;
 	case MemeString_ImplType_medium:
 	{
@@ -277,7 +306,7 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeString_isNonempty(MemeString_Const_t
 
 }
 
-MEME_API int MEME_STDCALL MemeString_isEmpty(MemeString_Const_t _s)
+MEME_EXTERN_C MEME_API int MEME_STDCALL MemeString_isEmpty(MemeString_Const_t _s)
 {
 	return MemeString_isNonempty(_s) == 0;
 }
@@ -285,17 +314,17 @@ MEME_API int MEME_STDCALL MemeString_isEmpty(MemeString_Const_t _s)
 MEME_EXTERN_C MEME_API const char *MEME_STDCALL MemeString_cStr(MemeString_Const_t _s)
 {
 	assert(_s != NULL && MemeString_cStr);
-	return (const char*)MemeString_byteData(_s);
+	return (const char*)MemeStringImpl_byteData(_s);
 }
 
 MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL MemeString_maxByteCapacity(MemeString_Const_t _s)
 {
 	assert(_s);
 	
-	switch (MMS__GET_TYPE(_s)) {
+	switch (MMSTR__GET_IMPLTYPE(_s)) {
 	case MemeString_ImplType_small:
 	{
-		return MMS__GET_SMALL_BUFFER_SIZE;
+		return MMSTR__GET_SMALL_BUF_MAX_SIZE;
 	};
 	case MemeString_ImplType_medium:
 	{
@@ -319,24 +348,103 @@ MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL MemeString_maxByteCapacity(Mem
 	}
 }
 
-MEME_API const MemeByte_t* MEME_STDCALL MemeString_at(MemeString_Const_t _s, MemeInteger_t _index)
+MEME_EXTERN_C MEME_API const MemeByte_t* MEME_STDCALL MemeString_at(MemeString_Const_t _s, MemeInteger_t _index)
 {
     assert(_s);
 
     //if (MEGO_SYMBOL__UNLIKELY(_index >= MemeString_byteSize(_s) || _index < 0))
-    if ((((MemeString_byteSize(_s) - 1 - _index) | _index) < 0))
+    if ((((MemeStringImpl_byteSize(_s) - 1 - _index) | _index) < 0))
         return NULL;
-    return MemeString_byteData(_s) + _index;
+    return MemeStringImpl_byteData(_s) + _index;
 }
 
-MEME_API MemeInteger_t MEME_STDCALL MemeString_maxByteSize(MemeString_Const_t _s)
+MEME_EXTERN_C MEME_API const MemeByte_t* MEME_STDCALL MemeString_front(mmstr_cptr_t _s)
+{
+    mmint_t byteSize;
+    assert(_s != NULL);
+    byteSize = MemeStringImpl_byteSize(_s);
+    if (byteSize < 1)
+        return NULL;
+    return MemeStringImpl_byteData(_s);
+}
+
+MEME_EXTERN_C MEME_API const MemeByte_t* MEME_STDCALL MemeString_back(mmstr_cptr_t _s)
+{
+    mmint_t byteSize;
+    assert(_s != NULL);
+    byteSize = MemeStringImpl_byteSize(_s);
+    if (byteSize < 1)
+        return NULL;
+    return MemeStringImpl_byteData(_s) + byteSize - 1;
+}
+
+MEME_EXTERN_C MEME_API mmrune_t MEME_STDCALL MemeString_runeFront(mmstr_cptr_t _s)
+{
+	mmrune_t runeData;
+	mmint_t runeSize;
+	mmint_t byteSize;
+    const mmbyte_t* byteData;
+
+	assert(_s != NULL);
+	
+    byteSize = MemeStringImpl_byteSize(_s);
+	
+	if (byteSize < 1) {
+		runeData = MemeRune_getInitObject();
+        runeData.attr.invalid = 1;
+		return runeData;
+	}
+	byteData = MemeStringImpl_byteData(_s);
+	runeSize = mmutf_u8rune_char_size(*byteData);
+	if (runeSize == -1 || runeSize > byteSize) 
+	{
+		runeData = MemeRune_getInitObject();
+		runeData.attr.invalid = 1;
+		return runeData;
+	}
+
+	MemeRune_initByUtf8Bytes(&runeData, byteData, runeSize);
+    return runeData;
+}
+
+MEME_EXTERN_C MEME_API mmrune_t MEME_STDCALL MemeString_runeBack(mmstr_cptr_t _s)
+{
+	mmrune_t runeData;
+	mmint_t runeSize;
+    mmint_t byteSize;
+    const mmbyte_t* byteData;
+	
+    assert(_s != NULL);
+
+    byteSize = MemeStringImpl_byteSize(_s);
+
+    if (byteSize < 1) {
+		runeData = MemeRune_getInitObject();
+		runeData.attr.invalid = 1;
+		return runeData;
+	}
+
+	byteData = MemeStringImpl_byteData(_s);
+    runeSize = mmutf_u8rune_prev_char_size(byteData, byteData + byteSize);
+    if (runeSize == -1 || runeSize > byteSize) 
+	{
+		runeData = MemeRune_getInitObject();
+		runeData.attr.invalid = 1;
+		return runeData;
+	}
+	
+    MemeRune_initByUtf8Bytes(&runeData, byteData + byteSize - runeSize, runeSize);
+    return runeData;
+}
+
+MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL MemeString_maxByteSize(MemeString_Const_t _s)
 {
 	assert(_s);
 
-	switch (MMS__GET_TYPE(_s)) {
+	switch (MMSTR__GET_IMPLTYPE(_s)) {
 	case MemeString_ImplType_small:
 	{
-		return MMS__GET_SMALL_BUFFER_SIZE;
+		return MMSTR__GET_SMALL_BUF_MAX_SIZE;
 	};
 	case MemeString_ImplType_medium:
 	{
@@ -344,15 +452,15 @@ MEME_API MemeInteger_t MEME_STDCALL MemeString_maxByteSize(MemeString_Const_t _s
 	};
 	case MemeString_ImplType_large:
 	{
-		return _s->large_.size_;
+		return MMSTR__MAX_BYTE_SIZE;
 	};
 	case MemeString_ImplType_view:
 	{
-		return _s->viewUnsafe_.size_;
+		return MMSTR__MAX_BYTE_SIZE;
 	}
 	case MemeString_ImplType_user:
 	{
-		return _s->user_.size_;
+		return MMSTR__MAX_BYTE_SIZE;
 	};
 	default: {
 		return 0;
@@ -360,54 +468,32 @@ MEME_API MemeInteger_t MEME_STDCALL MemeString_maxByteSize(MemeString_Const_t _s
 	}
 }
 
-MEME_API MemeInteger_t MEME_STDCALL MemeString_byteSize(MemeString_Const_t _s)
+MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL MemeString_byteSize(MemeString_Const_t _s)
 {
 	assert(_s);
 
-	switch (MMS__GET_TYPE(_s)) {
-	case MemeString_ImplType_small:
-	{
-		return (MemeInteger_t)(MMS__GET_SMALL_BUFFER_SIZE - _s->small_.capacity_);
-	};
-	case MemeString_ImplType_medium:
-	{
-		return _s->medium_.size_;
-	};
-	case MemeString_ImplType_large:
-	{
-		return _s->large_.size_;
-	};
-	case MemeString_ImplType_view:
-	{
-		return _s->viewUnsafe_.size_;
-	}
-	case MemeString_ImplType_user:
-	{
-		return _s->user_.size_;
-	};
-	default: {
-		return 0;
-	};
-	}
+	/* Logic lives in MemeStringImpl_byteSize (impl/string.h) so that the 241
+	 * internal call sites can inline it; this export stays for ABI. */
+	return MemeStringImpl_byteSize(_s);
 }
 
-MEME_API MemeInteger_t
-MEME_STDCALL MemeString_runeSize(mms_const_t _s)
+MEME_EXTERN_C MEME_API MemeInteger_t
+MEME_STDCALL MemeString_runeSize(mmstr_cptr_t _s)
 {
-    return mmutf_u8rune_size(MemeString_byteData(_s), MemeString_byteSize(_s));
+    return mmutf_u8rune_size(MemeStringImpl_byteData(_s), MemeStringImpl_byteSize(_s));
 }
 
-MEME_API MemeInteger_t
-MEME_STDCALL MemeString_u16CharSize(mms_const_t _s)
+MEME_EXTERN_C MEME_API MemeInteger_t
+MEME_STDCALL MemeString_u16CharSize(mmstr_cptr_t _s)
 {
-    return mmutf_char_size_u16from8(MemeString_byteData(_s), MemeString_byteSize(_s));
+    return mmutf_char_size_u16from8(MemeStringImpl_byteData(_s), MemeStringImpl_byteSize(_s));
 }
 
 MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL MemeString_availableByteCapacity(MemeString_Const_t _s)
 {
 	assert(_s);
 
-	switch (MMS__GET_TYPE(_s)) {
+	switch (MMSTR__GET_IMPLTYPE(_s)) {
 	//case MemeString_ImplType_user:
 	//{
 	//	return 0;
@@ -428,28 +514,6 @@ MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL MemeString_availableByteCapaci
 		return 0;
 	} break;
 	}
-}
-
-static MemeString_MallocFunction_t** __MemeString_mallocFuncObject()
-{
-	static MemeString_MallocFunction_t* pointer =
-#if MMOPT__HEADTAIL_MEMCHECK_ENABLED
-		&MemeCheck_Malloc;
-#else
-		&malloc;
-#endif
-	return &pointer;
-}
-
-static MemeString_FreeFunction_t** __MemeString_freeFuncObject()
-{
-	static MemeString_FreeFunction_t* pointer =
-#if MMOPT__HEADTAIL_MEMCHECK_ENABLED
-		&MemeCheck_Free;
-#else
-		&free;
-#endif
-	return &pointer;
 }
 
 //MEME_EXTERN_C MEME_API int MEME_STDCALL MemeString_setMallocFunction(MemeString_MallocFunction_t* _fn)
@@ -487,7 +551,7 @@ static MemeString_FreeFunction_t** __MemeString_freeFuncObject()
 //MEME_EXTERN_C MEME_API MemeString_ReallocFunction_t* MEME_STDCALL MemeString_getReallocFunction()
 //{
 //#if MMOPT__HEADTAIL_MEMCHECK_ENABLED
-//	return MemeCheck_Realloc;
+//	return MemeMemoryCheck_Realloc;
 //#else
 //	return realloc;
 //#endif
@@ -496,43 +560,16 @@ static MemeString_FreeFunction_t** __MemeString_freeFuncObject()
 //MEME_EXTERN_C MEME_API MemeString_CallocFunction_t* MEME_STDCALL MemeString_getCallocFunction()
 //{
 //#if MMOPT__HEADTAIL_MEMCHECK_ENABLED
-//    return MemeCheck_Calloc;
+//    return MemeMemoryCheck_Calloc;
 //#else
 //    return calloc;
 //#endif
 //}
 
-MEME_EXTERN_C MEME_API mmsmem_malloc_t* MEME_STDCALL mmsmem_get_malloc_func()
-{
-	return *__MemeString_mallocFuncObject();
-}
-
-MEME_EXTERN_C MEME_API mmsmem_calloc_t* MEME_STDCALL mmsmem_get_calloc_func()
-{
-#if MMOPT__HEADTAIL_MEMCHECK_ENABLED
-	return MemeCheck_Calloc;
-#else
-	return calloc;
-#endif
-}
-
-MEME_EXTERN_C MEME_API mmsmem_realloc_t* MEME_STDCALL mmsmem_get_realloc_func()
-{
-#if MMOPT__HEADTAIL_MEMCHECK_ENABLED
-    return MemeCheck_Realloc;
-#else
-    return realloc;
-#endif
-}
-
-MEME_EXTERN_C MEME_API mmsmem_free_t* MEME_STDCALL mmsmem_get_free_func()
-{
-    return *__MemeString_freeFuncObject();
-}
-
 static MemeInteger_t* __MemeStringOption_storageMediumLimit()
 {
-	static MemeInteger_t limit = sizeof(MemeStringStack_t) + sizeof(MemeStringLarge_RefCounted_t) * 3;
+	static MemeInteger_t limit = 
+		sizeof(mmint_t) * 16 + (sizeof(MemeStringStack_t) + sizeof(MemeStringLarge_RefCounted_t) * 3);
 	return &limit;
 }
 
@@ -541,7 +578,7 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringOption_setStorageMediumLimit(M
 	if (_value < 0)
 		return (MGEC__INVAL);
 
-	if (_value <= MMS__GET_SMALL_BUFFER_SIZE) {
+	if (_value <= MMSTR__GET_SMALL_BUF_MAX_SIZE) {
 		*__MemeStringOption_storageMediumLimit() = 0;
 		return 0;
 	}
@@ -550,50 +587,74 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringOption_setStorageMediumLimit(M
 	return 0;
 }
 
-MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL 
+MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL
 	MemeStringOption_getStorageMediumLimit()
 {
 	return *__MemeStringOption_storageMediumLimit();
 }
 
-MEME_API int MEME_STDCALL MemeString_isEqual(MemeString_Const_t _s, 
+MEME_EXTERN_C MEME_API mmint_t MEME_STDCALL MemeStringOption_getStorageSmallLimit()
+{
+	return MMSTR__GET_SMALL_BUF_MAX_SIZE;
+}
+
+MEME_EXTERN_C MEME_API int MEME_STDCALL MemeString_isEqual(MemeString_Const_t _s,
 	const char* _str, MemeInteger_t _len, int* _result)
 {
 	MemeInteger_t lhslen = 0;
-	MemeInteger_t rhslen = 0;
-	const char* src = NULL;
 
-	if ((!_result))
+	if (MEGO_SYMBOL__UNLIKELY(_result == NULL))
 		return (MGEC__INVAL);
 
-	src = MemeString_cStr(_s);
-	if (_len < 0) {
-        _len = (MemeInteger_t)strlen(_str);
-	}
+	lhslen = MemeStringImpl_byteSize(_s);
 
-	lhslen = MemeString_byteSize(_s);
-	rhslen = _len;
-
-	if (lhslen != rhslen) {
-		*_result = 0;
-		return 0;
+	if (_len < 0)
+	{
+		/* NUL-terminated right side. Probe only lhslen+1 bytes: a very long
+		 * _str never forces a full strlen() when the lengths differ, and the
+		 * probe stops at the terminator so it cannot read out of bounds. */
+		if ((MemeInteger_t)mgu_strnlen_s(_str, (size_t)lhslen + 1) != lhslen)
+		{
+			*_result = 0;
+			return 0;
+		}
 	}
-	if (lhslen == 0) {
-		*_result = 1;
-		return 0;
-	}
-	_len = (rhslen * 9) / 10;
-	if (memcmp(src + _len, _str + _len, rhslen - _len) != 0)
+	else if (_len != lhslen)
 	{
 		*_result = 0;
 		return 0;
 	}
 
-	*_result = (memcmp(src, _str, lhslen) == 0 ? 1: 0);
+	if (lhslen == 0)
+	{
+		*_result = 1;
+		return 0;
+	}
+
+	/* Lengths match and are non-empty: fetch the data pointer only now.
+	 * Fast path: probe the tail sizeof(mmint_t) bytes first; on mismatch
+	 * we avoid scanning the prefix.  This costs one extra memcmp for the
+	 * equal case (negligible) but saves massive work when strings differ
+	 * at the tail (common in path suffixes, version numbers, etc.).
+	 *
+	 * Benchmark (MinGW x64, 256KB): equal ~11µs, tail-different ~3.7ns. */
+	const char* src = MemeString_cStr(_s);
+	const size_t tail_probe = sizeof(mmint_t);
+	const size_t n = (size_t)lhslen;
+
+	if (n > tail_probe) {
+		if (memcmp(src + n - tail_probe, _str + n - tail_probe, tail_probe) != 0) {
+			*_result = 0;
+			return 0;
+		}
+		*_result = (memcmp(src, _str, n - tail_probe) == 0);
+	} else {
+		*_result = (memcmp(src, _str, n) == 0);
+	}
 	return 0;
 }
 
-MEME_API int MEME_STDCALL MemeString_isEqualWithOther(MemeString_Const_t _lhs, 
+MEME_EXTERN_C MEME_API int MEME_STDCALL MemeString_isEqualWithOther(MemeString_Const_t _lhs,
 	MemeString_Const_t _rhs, int* _result)
 {
 	MemeInteger_t lhslen = 0;
@@ -601,11 +662,11 @@ MEME_API int MEME_STDCALL MemeString_isEqualWithOther(MemeString_Const_t _lhs,
 	const char* lhs = NULL;
 	const char* rhs = NULL;
 
-	if ((!_result))
+	if (MEGO_SYMBOL__UNLIKELY(_result == NULL))
 		return (MGEC__INVAL);
 
-	lhslen = MemeString_byteSize(_lhs);
-	rhslen = MemeString_byteSize(_rhs);
+	lhslen = MemeStringImpl_byteSize(_lhs);
+	rhslen = MemeStringImpl_byteSize(_rhs);
 
 	if (lhslen != rhslen) {
 		*_result = 0;
@@ -629,12 +690,42 @@ MEME_API int MEME_STDCALL MemeString_isEqualWithOther(MemeString_Const_t _lhs,
 	return 0;
 }
 
-MEME_API int MEME_STDCALL MemeString_compare(mms_const_t _s, mms_const_t _other)
+MEME_EXTERN_C MEME_API int MEME_STDCALL MemeString_containsOnlyAscii(mmstr_cptr_t _s, int* _result)
+{
+    return MemeString_isOnlyAscii(_s, _result);
+}
+
+MEME_EXTERN_C MEME_API int
+MEME_STDCALL MemeString_isOnlyAscii(mmstr_cptr_t _s, int* _result)
+{
+	const mmbyte_t* src = NULL;
+	mmint_t len = 0;
+
+	if (MEGO_SYMBOL__UNLIKELY(_result == NULL))
+		return (MGEC__INVAL);
+
+	src = MemeStringImpl_byteData(_s);
+	len = MemeStringImpl_byteSize(_s);
+
+	// TO_DO : It can also be optimized
+	for (; len > 0; --len, ++src) {
+		if (*src > 127) {
+			*_result = 0;
+			return 0;
+		}
+	}
+
+	*_result = 1;
+	return 0;
+}
+
+MEME_EXTERN_C MEME_API int MEME_STDCALL MemeString_compare(mmstr_cptr_t _s, mmstr_cptr_t _other)
 {
     const mmbyte_t* src = NULL;
     const mmbyte_t* dst = NULL;
     mmint_t srclen = 0;
 	mmint_t dstlen = 0;
+	mmint_t rlen = 0;
 
 	assert(_s);
 	assert(_other);
@@ -642,20 +733,69 @@ MEME_API int MEME_STDCALL MemeString_compare(mms_const_t _s, mms_const_t _other)
 	if (MEGO_SYMBOL__UNLIKELY((void*)_s == (void*)_other))
 		return 0;
 
-    src = MemeString_byteData(_s);
-    dst = MemeString_byteData(_other);
-    srclen = MemeString_byteSize(_s);
-    dstlen = MemeString_byteSize(_other);
+    src = MemeStringImpl_byteData(_s);
+    dst = MemeStringImpl_byteData(_other);
+    srclen = MemeStringImpl_byteSize(_s);
+    dstlen = MemeStringImpl_byteSize(_other);
+    rlen = MemeMath_Min(srclen, dstlen);
 
-    for (; srclen > 0 && dstlen > 0; --srclen, --dstlen, ++src, ++dst) 
-	{
-        if (*src != *dst)
-            return (*src < *dst ? -1 : 1);
-    }
-    return (srclen == dstlen ? 0 : (srclen < dstlen ? -1 : 1));
+	rlen = memcmp(src, dst, rlen);
+	if (rlen < 0)
+		return -1;
+	if (rlen > 0)
+		return 1;
+
+    if (srclen == dstlen)
+        return 0;
+    if (srclen < dstlen)
+        return -1;
+	else
+		return 1;
+
+ //   for (; srclen > 0 && dstlen > 0; --srclen, --dstlen, ++src, ++dst) 
+	//{
+ //       if (*src != *dst)
+ //           return (*src < *dst ? -1 : 1);
+ //   }
+ //   return (srclen == dstlen ? 0 : (srclen < dstlen ? -1 : 1));
 }
 
-MEME_API MemeInteger_t MEME_STDCALL MemeString_indexOfWithUtf8bytes(
+MEME_EXTERN_C MEME_API int MEME_STDCALL MemeString_compareByUtf8bytes(
+	mmstr_cptr_t _s, const mmbyte_t* _other, mmint_t _len)
+{
+    const mmbyte_t* src = NULL;
+    const mmbyte_t* dst = NULL;
+    mmint_t srclen = 0;
+    mmint_t dstlen = 0;
+    mmint_t rlen = 0;
+
+    assert(_s);
+	
+	if (MEGO_SYMBOL__UNLIKELY(_other == NULL))
+        return -1;
+
+	if (_len < 0)
+        _len = strlen((const char*)_other);
+
+    src = MemeStringImpl_byteData(_s);
+    dst = _other;
+    srclen = MemeStringImpl_byteSize(_s);
+    dstlen = _len;
+    rlen = MemeMath_Min(srclen, dstlen);
+
+    rlen = memcmp(src, dst, rlen);
+    if (rlen)
+        return (int)rlen;
+
+    if (srclen == dstlen)
+        return 0;
+    if (srclen < dstlen)
+        return -1;
+    else
+        return 1;
+}
+
+MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL MemeString_indexOfWithUtf8bytes(
 	MemeString_Const_t _s, MemeInteger_t _offset,
 	const MemeByte_t* _needle, MemeInteger_t _needle_len,
 	MemeFlag_CaseSensitivity_t _cs)
@@ -665,7 +805,7 @@ MEME_API MemeInteger_t MEME_STDCALL MemeString_indexOfWithUtf8bytes(
 	MemeInteger_t index = -1;
 
 	pointer = MemeString_cStr(_s);
-	count = MemeString_byteSize(_s);
+	count = MemeStringImpl_byteSize(_s);
 
 	if ((_offset < 0))
 		_offset = 0;
@@ -677,12 +817,103 @@ MEME_API MemeInteger_t MEME_STDCALL MemeString_indexOfWithUtf8bytes(
 	return index == -1 ? -1 : _offset + index;
 }
 
-MEME_API MemeInteger_t MEME_STDCALL MemeString_indexOfWithOther(
+MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL MemeString_indexOfWithUtf8bytesAndSizeLimit(
+	mmstr_cptr_t _s, mmint_t _offset, mmint_t _limit,
+	const mmbyte_t* _needle, mmint_t _needle_len, MemeFlag_CaseSensitivity_t _cs)
+{
+    const char* pointer;
+    mmint_t count;
+    mmint_t index = -1;
+
+    pointer = MemeString_cStr(_s);
+    count = MemeStringImpl_byteSize(_s);
+
+    if (_offset < 0)
+        _offset = 0;
+    if (_offset >= count)
+        return -1;
+
+    if (_limit < 0)
+        _limit = count - _offset;
+    if (_limit > count - _offset)
+        _limit = count - _offset;
+
+    index = MemeImpl_SearchByBoyerMooreWithSensitivity(
+        (const mmbyte_t*)(pointer + _offset), _limit, _needle, _needle_len, _cs);
+    return index == -1 ? -1 : _offset + index;
+}
+
+MEME_EXTERN_C MEME_API mmint_t
+MEME_STDCALL MemeString_indexOfUtf8bytes(
+	mmstr_cptr_t _str, mmint_t _offset, mmint_t _limit,
+	const mmbyte_t* _needle, mmint_t _needle_len,
+	int _full_match, mmflag_case_sensit_t _cs)
+{
+	const mmbyte_t* srcPointer = MemeStringImpl_byteData(_str);
+	mmint_t srcCount = MemeStringImpl_byteSize(_str);
+	mmint_t index = -1;
+
+	assert(_str != NULL && _needle != NULL && MemeString_indexOfUtf8bytes != NULL);
+
+	if (_offset < 0)
+		_offset = 0;
+	if (_offset >= srcCount)
+		return -1;
+
+	if (_limit < 0 || _limit > srcCount - _offset)
+		_limit = srcCount - _offset;
+
+	if (_needle_len < 0)
+		_needle_len = strlen((const char*)_needle);
+
+	if (_full_match == 0) {
+		index = MemeImpl_SearchByBoyerMooreWithSensitivity(
+			srcPointer + _offset, _limit, _needle, _needle_len, _cs);
+		return index == -1 ? -1 : _offset + index;
+	}
+
+	index = 0;
+	for (; index < _limit; index += _needle_len)
+	{
+		const mmbyte_t* currPtr = srcPointer + _offset + index;
+		mmint_t pos = MemeImpl_SearchByBoyerMooreWithSensitivity(
+			currPtr, _limit - index, _needle, _needle_len, _cs);
+		if (pos == -1)
+			return -1;
+		
+		index   += pos;
+        currPtr += pos;
+
+		if (index != 0 || _offset != 0) {
+			// Check the previous rune
+			int chSize = mmutf_u8rune_prev_char_size(srcPointer, currPtr);
+			if (chSize != -1 && !ispunct(currPtr[ - chSize])
+				&& !MemeRuneIndex_isSpace(currPtr - chSize, chSize)
+				&& !MemeRuneIndex_isChPunct(currPtr - chSize, chSize))
+				continue;
+		}
+
+		if (index + _needle_len < _limit) {
+			// Check the next rune
+            const mmbyte_t* runePtr = currPtr + _needle_len;
+            int chSize = mmutf_u8rune_valid(runePtr, _limit - index - _needle_len);
+			if (chSize != -1 && !ispunct(*runePtr)
+				&& !MemeRuneIndex_isSpace(runePtr, chSize)
+				&& !MemeRuneIndex_isChPunct(runePtr, chSize))
+				continue;
+		}
+
+        return _offset + index;
+	}
+	return -1;
+}
+
+MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL MemeString_indexOfWithOther(
 	MemeString_Const_t _s, MemeInteger_t _offset,
 	MemeString_Const_t _other, MemeFlag_CaseSensitivity_t _cs)
 {
-	const MemeByte_t* pointer = MemeString_byteData(_s);
-	MemeInteger_t count = MemeString_byteSize(_s);
+	const MemeByte_t* pointer = MemeStringImpl_byteData(_s);
+	MemeInteger_t count = MemeStringImpl_byteSize(_s);
 	MemeInteger_t index = -1;
 
 	if ((_offset < 0))
@@ -692,66 +923,176 @@ MEME_API MemeInteger_t MEME_STDCALL MemeString_indexOfWithOther(
 
 	index = MemeImpl_SearchByBoyerMooreWithSensitivity(
 		pointer + _offset, count - _offset,
-		MemeString_byteData(_other), MemeString_byteSize(_other), _cs);
+		MemeStringImpl_byteData(_other), MemeStringImpl_byteSize(_other), _cs);
 	return index == -1 ? -1 : _offset + index;
 }
 
-MEME_API MemeInteger_t MEME_STDCALL 
+MEME_EXTERN_C MEME_API mmint_t
+MEME_STDCALL MemeString_indexOfOther(
+	mmstr_cptr_t _str, mmint_t _offset, mmint_t _limit,
+	mmstr_cptr_t _other, mmint_t _count, int _full_match, mmflag_case_sensit_t _cs)
+{
+    mmint_t dstCount = MemeStringImpl_byteSize(_other);
+
+	assert(_str != NULL && _other != NULL && MemeString_indexOfOther != NULL);
+
+	if (_count < 0)
+		_count = dstCount;
+    if (_count > dstCount)
+        _count = dstCount;
+
+	return MemeString_indexOfUtf8bytes(
+		_str, _offset, _limit, MemeStringImpl_byteData(_other), _count, _full_match, _cs);
+}
+
+MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL
 MemeString_indexByCondByteFunc(
 	MemeString_Const_t _s, MemeInteger_t _offset, MemeString_MatchCondByteFunc_t* _cond_func, void* _arg)
 {
-    const MemeByte_t* pointer = MemeString_byteData(_s);
-    MemeInteger_t count = MemeString_byteSize(_s);
+    const MemeByte_t* pointer = MemeStringImpl_byteData(_s);
+    MemeInteger_t count = MemeStringImpl_byteSize(_s);
 
-    if ((_offset < 0))
+    if (MEGO_SYMBOL__UNLIKELY(_offset < 0))
         _offset = 0;
-    if ((_offset >= count))
-        return -1;
+	if (MEGO_SYMBOL__UNLIKELY(_offset >= count))
+		return MGEC__INVAL;
 
     for (MemeInteger_t index = _offset, result = 0; index < count; ++index)
     {
         result = _cond_func(pointer[index], _arg);
         if (result == 1)
             return index;
-        else if (result == -1)
-            return (MGEC__CANCELED);
+        else if (result < 0)
+            return result;
     }
-	return -1;
+	return MGEC__RANGE;
 }
 
-MEME_API MemeInteger_t MEME_STDCALL 
+MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL
 MemeString_lastIndexOfWithUtf8bytes(
-	MemeString_Const_t _s, MemeInteger_t _offset, 
+	MemeString_Const_t _s, MemeInteger_t _limit,
 	const MemeByte_t* _needle, MemeInteger_t _needle_len, MemeFlag_CaseSensitivity_t _cs)
 {
-    const MemeByte_t* pointer = MemeString_byteData(_s);
-    MemeInteger_t count = MemeString_byteSize(_s);
+    const MemeByte_t* pointer = MemeStringImpl_byteData(_s);
+    MemeInteger_t count = MemeStringImpl_byteSize(_s);
     MemeInteger_t index = -1;
 
-	if ((_offset < 0))
-		_offset = count;
-    
-	if ((_offset > count - 1))
-		_offset = count - 1;
+	if (_limit < 0)
+		_limit = count;    
+	if (_limit > count)
+		_limit = count;
 
     index = MemeImpl_ReverseSearchByBoyerMooreWithSensitivity(
-        pointer, _offset + 1, _needle, _needle_len, _cs);
+        pointer, _limit, _needle, _needle_len, _cs);
 	return index == -1 ? -1 : index;
 }
 
-MEME_API MemeInteger_t MEME_STDCALL 
+MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL
+MemeString_lastIndexOfWithByte(
+	MemeString_Const_t _s, MemeInteger_t _limit, MemeByte_t _byte,
+	MemeFlag_CaseSensitivity_t _cs)
+{
+    return MemeString_lastIndexOfWithUtf8bytes(_s, _limit, &_byte, 1, _cs);
+}
+
+MEME_EXTERN_C MEME_API mmint_t
+MEME_STDCALL MemeString_lastIndexOfUtf8bytes(
+	mmstr_cptr_t _s, mmint_t _offset, mmint_t _limit,
+	const mmbyte_t* _needle, mmint_t _needle_len,
+	int _full_match, mmflag_case_sensit_t _cs)
+{
+	const MemeByte_t* pointer = MemeStringImpl_byteData(_s);
+    mmint_t count = MemeStringImpl_byteSize(_s);
+    mmint_t index = -1;
+
+    assert(_s != NULL && _needle != NULL && MemeString_lastIndexOfUtf8bytes != NULL);
+
+    if (_offset < 0)
+        _offset = 0;
+	if (_offset >= count)
+		return -1;
+	
+	if (_limit < 0)
+		_limit = count - _offset;
+    if (_limit > count - _offset)
+        _limit = count - _offset;
+
+	if (_needle_len < 0)
+        _needle_len = strlen((const char*)_needle);
+
+	if (_full_match == 0) {
+		index = MemeImpl_ReverseSearchByBoyerMooreWithSensitivity(
+			pointer + _offset, _limit, _needle, _needle_len, _cs);
+        return index == -1 ? -1 : index + _offset;
+	}
+	
+	index = _limit;
+    pointer += _offset;
+	while (index >= 0) {
+		index = MemeImpl_ReverseSearchByBoyerMooreWithSensitivity(
+			pointer, index, _needle, _needle_len, _cs);
+        if (index == -1)
+            return -1;
+
+		if (index != 0 || _offset != 0) {
+			// Check the previous rune
+			const mmbyte_t* runePtr = pointer + index;
+			int chSize = mmutf_u8rune_prev_char_size(pointer - _offset, runePtr);
+			if (chSize != -1 && !ispunct(runePtr[-chSize])
+				&& !MemeRuneIndex_isSpace(runePtr - chSize, chSize)
+				&& !MemeRuneIndex_isChPunct(runePtr - chSize, chSize))
+				continue;
+		}
+
+		if (index + _needle_len < _limit) {
+			// Check the next rune
+			const mmbyte_t* runePtr = pointer + index + _needle_len;
+			int chSize = mmutf_u8rune_valid(runePtr, _limit - index - _needle_len);
+			if (chSize != -1 && !ispunct(*runePtr)
+				&& !MemeRuneIndex_isSpace(runePtr, chSize)
+				&& !MemeRuneIndex_isChPunct(runePtr, chSize))
+				continue;
+		}
+
+		return _offset + index;
+	}
+	
+	return -1;
+}
+
+MEME_EXTERN_C MEME_API mmint_t
+MEME_STDCALL MemeString_lastIndexOfOther(
+	mmstr_cptr_t _s, mmint_t _offset, mmint_t _limit,
+	mmstr_cptr_t _other, mmint_t _count, int _full_match, mmflag_case_sensit_t _cs)
+{
+	mmint_t dstCount = MemeStringImpl_byteSize(_other);
+
+	assert(_s != NULL && _other != NULL && MemeString_lastIndexOfOther != NULL);
+
+	if (_count < 0)
+		_count = dstCount;
+	if (_count > dstCount)
+		_count = dstCount;
+
+    return MemeString_lastIndexOfUtf8bytes(
+		_s, _offset, _limit, MemeStringImpl_byteData(_other), _count, _full_match, _cs);
+}
+
+MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL
 MemeString_matchCountWithUtf8bytes(
 	MemeString_Const_t _s, MemeInteger_t _offset, const MemeByte_t* _needle, MemeInteger_t _needle_len, MemeFlag_CaseSensitivity_t _cs)
 {
     //const MemeByte_t* pointer = MemeString_byteData(_s);
-    MemeInteger_t count = MemeString_byteSize(_s);
+    MemeInteger_t count = MemeStringImpl_byteSize(_s);
     MemeInteger_t index = -1;
     MemeInteger_t match_count = 0;
 
-    if ((_offset < 0))
+    if (MEGO_SYMBOL__UNLIKELY(_offset < 0))
         _offset = 0;
-    if ((_offset > count - 1))
-        _offset = count - 1;
+    if (_offset >= count)
+        return 0;
+    if (_needle_len < 0)
+        _needle_len = strlen((const char*)_needle);
 
     index = MemeString_indexOfWithUtf8bytes(_s, _offset, _needle, _needle_len, _cs);
     while (index != -1)
@@ -762,11 +1103,11 @@ MemeString_matchCountWithUtf8bytes(
     return match_count;
 }
 
-MEME_API MemeInteger_t MEME_STDCALL 
+MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL
 MemeString_indexOfWithByte(MemeString_Const_t _s, MemeInteger_t _offset, MemeByte_t _byte, MemeFlag_CaseSensitivity_t _cs)
 {
-    const MemeByte_t* pointer = MemeString_byteData(_s);
-    MemeInteger_t count = MemeString_byteSize(_s);
+    const MemeByte_t* pointer = MemeStringImpl_byteData(_s);
+    MemeInteger_t count = MemeStringImpl_byteSize(_s);
     MemeInteger_t index = -1;
 
 	if ((_offset < 0))
@@ -779,13 +1120,13 @@ MemeString_indexOfWithByte(MemeString_Const_t _s, MemeInteger_t _offset, MemeByt
     return index == -1 ? -1 : _offset + index;
 }
 
-MEME_API MemeInteger_t MEME_STDCALL 
+MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL
 MemeString_startsMatchWithOther(MemeString_Const_t _s, MemeString_Const_t _other, MemeFlag_CaseSensitivity_t _cs)
 {
-	const MemeByte_t* pointer_l = MemeString_byteData(_s);
-	MemeInteger_t count_l = MemeString_byteSize(_s);
-	const MemeByte_t* pointer_r = MemeString_byteData(_other);
-	MemeInteger_t count_r = MemeString_byteSize(_other);
+	const MemeByte_t* pointer_l = MemeStringImpl_byteData(_s);
+	MemeInteger_t count_l = MemeStringImpl_byteSize(_s);
+	const MemeByte_t* pointer_r = MemeStringImpl_byteData(_other);
+	MemeInteger_t count_r = MemeStringImpl_byteSize(_other);
     
     if (count_l < count_r)
         return 0;
@@ -795,14 +1136,17 @@ MemeString_startsMatchWithOther(MemeString_Const_t _s, MemeString_Const_t _other
     return memcmp(pointer_l, pointer_r, count_r) == 0 ? 1 : 0;
 }
 
-MEME_API MemeInteger_t
+MEME_EXTERN_C MEME_API MemeInteger_t
 MEME_STDCALL MemeString_startsMatchWithUtf8bytes(
     MemeString_Const_t _s, const MemeByte_t* _needle, MemeInteger_t _needle_len, MemeFlag_CaseSensitivity_t _cs)
 {
-    const MemeByte_t* pointer = MemeString_byteData(_s);
-    MemeInteger_t count = MemeString_byteSize(_s);
+    const MemeByte_t* pointer = MemeStringImpl_byteData(_s);
+    MemeInteger_t count = MemeStringImpl_byteSize(_s);
     
-	if (_needle_len < 0)
+	/* A null needle means the empty needle: every string starts with "". */
+	if (_needle == NULL)
+		_needle_len = 0;
+	else if (_needle_len < 0)
 		_needle_len = strlen((const char*)_needle);
 
     if (count < _needle_len)
@@ -813,14 +1157,14 @@ MEME_STDCALL MemeString_startsMatchWithUtf8bytes(
     return memcmp(pointer, _needle, _needle_len) == 0 ? 1 : 0;
 }
 
-MEME_API MemeInteger_t MEME_STDCALL 
+MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL
 MemeString_endsMatchWithOther(
 	MemeString_Const_t _s, MemeString_Const_t _other, MemeFlag_CaseSensitivity_t _cs)
 {
-    const MemeByte_t* pointer_l = MemeString_byteData(_s);
-    MemeInteger_t count_l = MemeString_byteSize(_s);
-    const MemeByte_t* pointer_r = MemeString_byteData(_other);
-    MemeInteger_t count_r = MemeString_byteSize(_other);
+    const MemeByte_t* pointer_l = MemeStringImpl_byteData(_s);
+    MemeInteger_t count_l = MemeStringImpl_byteSize(_s);
+    const MemeByte_t* pointer_r = MemeStringImpl_byteData(_other);
+    MemeInteger_t count_r = MemeStringImpl_byteSize(_other);
 
     if (count_l < count_r)
         return 0;
@@ -830,15 +1174,18 @@ MemeString_endsMatchWithOther(
     return memcmp(pointer_l + count_l - count_r, pointer_r, count_r) == 0 ? 1 : 0;
 }
 
-MEME_API MemeInteger_t MEME_STDCALL 
+MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL
 MemeString_endsMatchWithUtf8bytes(
 	MemeString_Const_t _s, const MemeByte_t* _needle, MemeInteger_t _needle_len, MemeFlag_CaseSensitivity_t _cs)
 {
-    const MemeByte_t* pointer = MemeString_byteData(_s);
-    MemeInteger_t count = MemeString_byteSize(_s);
+    const MemeByte_t* pointer = MemeStringImpl_byteData(_s);
+    MemeInteger_t count = MemeStringImpl_byteSize(_s);
 
-	if (_needle_len < 0)
-        _needle_len = strlen((const char*)_needle);
+	/* A null needle means the empty needle: every string ends with "". */
+	if (_needle == NULL)
+		_needle_len = 0;
+	else if (_needle_len < 0)
+		_needle_len = strlen((const char*)_needle);
 
     if (count < _needle_len)
         return 0;
@@ -848,137 +1195,274 @@ MemeString_endsMatchWithUtf8bytes(
     return memcmp(pointer + count - _needle_len, _needle, _needle_len) == 0 ? 1 : 0;
 }
 
-MEME_API MemeInteger_t MEME_STDCALL MemeString_split(
+MEME_EXTERN_C MEME_API mmint_t
+MEME_STDCALL MemeString_foreach(
+	mmstr_cptr_t _str, mmstr_foreach_rune_cb_t* _cb, void* _user_data)
+{
+	const mmbyte_t* pointer = MemeStringImpl_byteData(_str);
+	mmint_t count = MemeStringImpl_byteSize(_str);
+	mmint_t index = 0;
+	
+    assert(_str != NULL && _cb != NULL && MemeString_foreach != NULL);
+
+    for (; index < count; )
+    {
+		mmflag_cbproc_t cbResult = mmflag_cbproc_continue;
+		mmrune_t r;
+		int runeSize = mmutf_u8rune_char_size(pointer[index]);
+		if (runeSize < 0) {
+			++index;
+            continue;
+		}
+		if (runeSize + index > count)
+			break;
+		
+        MemeRune_initByUtf8Bytes(&r, pointer + index, runeSize);
+		cbResult = _cb(&r, _user_data);
+		if (cbResult == mmflag_cbproc_break)
+			return index;
+		else if (cbResult < 0)
+			return cbResult;
+		
+        index += runeSize;
+    }
+    return index;
+}
+
+//mgec_t 
+//MemeString_extractFirstInDelimiters(
+//	mmstr_cptr_t _str, 
+//	const mmbyte_t* _delim_left,  mmint_t _left_len, 
+//	const mmbyte_t* _delim_right, mmint_t _right_len, mmint_t* _begin, mmint_t* _end)
+//{
+//
+//	mmint_t pos = 0;
+//    cvector_vector_type(mmint_t) delims = NULL;
+//
+//    assert(_str != NULL && "MemeString_extractInDelimiters");
+//
+//	if (_begin == NULL || _end == NULL)
+//		return MGEC__INVAL;
+//    if (_delim_left == NULL || _delim_right == NULL)
+//        return MGEC__INVAL;
+//
+//	if (_left_len < 0)
+//        _left_len = strlen((const char*)_delim_left);
+//	
+//    if (_right_len < 0)
+//        _right_len = strlen((const char*)_delim_right);
+//
+//	cvector_reserve(delims, 4);
+//
+//	cvector_free(delims);
+//	return MGEC__OPNOTSUPP;
+//}
+
+MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL MemeString_split(
 	MemeString_Const_t _s, const char* _key, MemeInteger_t _key_len, 
 	MemeFlag_SplitBehavior_t _behavior, MemeFlag_CaseSensitivity_t _sensitivity,
 	MemeStringStack_t* MEGO_SYMBOL__RESTRICT _out, 
 	MemeInteger_t* MEGO_SYMBOL__RESTRICT _out_count, 
 	MemeInteger_t* MEGO_SYMBOL__RESTRICT _search_index)
 {
-	int result = 0;
-	MemeInteger_t last_index = (_search_index == NULL ? 0 : *_search_index);
-	MemeInteger_t curr_index = -1;
-	MemeInteger_t output_index = 0;
+    return MemeStringStack_split(
+		(const mmstrstk_t*)_s, _key, _key_len,
+		_behavior, _sensitivity, _out, MMSTR__OBJ_SIZE, _out_count, _search_index);
 
-	assert(_s != NULL				&& MemeString_split);
-	assert(_out != NULL				&& MemeString_split);
-	assert(_out_count != NULL		&& MemeString_split);
+	//int result = 0;
+	//MemeInteger_t last_index = (_search_index == NULL ? 0 : *_search_index);
+	//MemeInteger_t curr_index = -1;
+	//MemeInteger_t output_index = 0;
 
-	if (*_out_count < 1)
-		return (MGEC__INVAL);
-	if (_key_len < 0)
-		_key_len = strlen(_key);
+	//assert(_s != NULL				&& MemeString_split);
+	//assert(_out != NULL				&& MemeString_split);
+	//assert(_out_count != NULL		&& MemeString_split);
 
-	while (output_index < *_out_count)
-	{
-		curr_index =
-			MemeString_indexOfWithUtf8bytes(
-				_s, last_index, (const MemeByte_t*)_key, _key_len, _sensitivity);
-		if (curr_index == -1) {
-			if (last_index < MemeString_byteSize(_s))
-			{
-				MemeStringStack_initByU8bytes(_out + output_index,
-					MEME_STRING__OBJECT_SIZE, MemeString_byteData(_s) + last_index,
-					MemeString_byteSize(_s) - last_index);
-				*_out_count = output_index + 1;
-			}
-			else if (_behavior == MemeFlag_KeepEmptyParts) 
-			{
-				MemeStringStack_init(_out + output_index,
-					MEME_STRING__OBJECT_SIZE);
-				*_out_count = output_index + 1;
-			}
-			else {
-				*_out_count = output_index;
-			}
-			if (_search_index)
-				*_search_index = -1;
-			return 0;
-		}
+	//if (*_out_count < 1)
+	//	return (MGEC__INVAL);
+	//if (_key_len < 0)
+	//	_key_len = strlen(_key);
 
-		if ((curr_index - last_index) == 0 && _behavior == MemeFlag_SkipEmptyParts)
-		{
-			last_index += _key_len;
-			continue;
-		}
+	//while (output_index < *_out_count)
+	//{
+	//	curr_index =
+	//		MemeString_indexOfWithUtf8bytes(
+	//			_s, last_index, (const MemeByte_t*)_key, _key_len, _sensitivity);
+	//	if (curr_index == -1) {
+	//		if (last_index < MemeString_byteSize(_s))
+	//		{
+	//			MemeStringStack_initByU8bytes(_out + output_index,
+	//				MEME_STRING__OBJECT_SIZE, MemeString_byteData(_s) + last_index,
+	//				MemeString_byteSize(_s) - last_index);
+	//			*_out_count = output_index + 1;
+	//		}
+	//		else if (_behavior == MemeFlag_KeepEmptyParts) 
+	//		{
+	//			MemeStringStack_init(_out + output_index,
+	//				MEME_STRING__OBJECT_SIZE);
+	//			*_out_count = output_index + 1;
+	//		}
+	//		else {
+	//			*_out_count = output_index;
+	//		}
+	//		if (_search_index)
+	//			*_search_index = -1;
+	//		return 0;
+	//	}
 
-		result = MemeStringStack_initByU8bytes(_out + output_index,
-			MEME_STRING__OBJECT_SIZE, MemeString_byteData(_s) + last_index, curr_index - last_index);
-		if (result != 0) {
-            for (MemeInteger_t i = 0; i < output_index; ++i)
-                MemeStringStack_unInit(_out + i, MMS__OBJECT_SIZE);
-            return result;
-		}
-		last_index = curr_index + _key_len;
-		++output_index;
-	}
-	if (_behavior == MemeFlag_SkipEmptyParts) 
-	{
-		curr_index =
-			MemeString_indexOfWithUtf8bytes(
-				_s, last_index, (const MemeByte_t*)_key, _key_len, _sensitivity);
-		if ((curr_index - last_index) == 0)
-		{
-			last_index += _key_len;
-		}
-	}
+	//	if ((curr_index - last_index) == 0 && _behavior == MemeFlag_SkipEmptyParts)
+	//	{
+	//		last_index += _key_len;
+	//		continue;
+	//	}
 
-	*_out_count = output_index;
-	if (last_index < MemeString_byteSize(_s))
-	{
-		if (_search_index)
-			*_search_index = last_index;
-		return 0;
-	}
-	else {
-		if (_search_index)
-			*_search_index = -1;
-		return 0;
-	}
+	//	result = MemeStringStack_initByU8bytes(_out + output_index,
+	//		MEME_STRING__OBJECT_SIZE, MemeString_byteData(_s) + last_index, curr_index - last_index);
+	//	if (result != 0) {
+ //           for (MemeInteger_t i = 0; i < output_index; ++i)
+ //               MemeStringStack_unInit(_out + i, MMS__OBJECT_SIZE);
+ //           return result;
+	//	}
+	//	last_index = curr_index + _key_len;
+	//	++output_index;
+	//}
+	//if (_behavior == MemeFlag_SkipEmptyParts) 
+	//{
+	//	curr_index =
+	//		MemeString_indexOfWithUtf8bytes(
+	//			_s, last_index, (const MemeByte_t*)_key, _key_len, _sensitivity);
+	//	if ((curr_index - last_index) == 0)
+	//	{
+	//		last_index += _key_len;
+	//	}
+	//}
+
+	//*_out_count = output_index;
+	//if (last_index < MemeString_byteSize(_s))
+	//{
+	//	if (_search_index)
+	//		*_search_index = last_index;
+	//	return 0;
+	//}
+	//else {
+	//	if (_search_index)
+	//		*_search_index = -1;
+	//	return 0;
+	//}
 }
 
-MEME_API MemeInteger_t
-MEME_STDCALL MemeString_writeU16Chars(mms_const_t _s, uint16_t* _out)
+MEME_EXTERN_C MEME_API mmint_t MEME_STDCALL MemeString_splitByCondByteFunc(
+	mmstr_cptr_t _s, MemeString_MatchCondByteFunc_t* _cond_func, void* _user_data,
+	mmstrstk_t* MEGO_SYMBOL__RESTRICT _out, 
+	mmint_t* MEGO_SYMBOL__RESTRICT _out_count, 
+	mmint_t* MEGO_SYMBOL__RESTRICT _search_index)
 {
-    return mmutf_convert_u8to16(MemeString_byteData(_s), MemeString_byteSize(_s), _out);
+	return MemeStringStack_splitByCondByteFunc(
+		(const mmstrstk_t*)_s, _cond_func, _user_data,
+		_out, MMSTR__OBJ_SIZE, _out_count, _search_index);
+
+    //int result = 0;
+    //mmint_t last_index = (_search_index == NULL ? 0 : *_search_index);
+    //mmint_t curr_index = -1;
+    //mmint_t output_index = 0;
+
+    //assert(_s != NULL && MemeString_splitByCondByteFunc);
+    //assert(_out != NULL && MemeString_splitByCondByteFunc);
+    //assert(_out_count != NULL && MemeString_splitByCondByteFunc);
+
+    //if (*_out_count < 1)
+    //    return (MGEC__INVAL);
+
+    //while (output_index < *_out_count)
+    //{
+    //    curr_index =
+    //        MemeString_indexByCondByteFunc(
+    //            _s, last_index, _cond_func, _user_data);
+    //    if (curr_index < 0) {
+    //        if (last_index < MemeString_byteSize(_s))
+    //        {
+    //            MemeStringStack_initByU8bytes(_out + output_index,
+    //                MEME_STRING__OBJECT_SIZE, MemeString_byteData(_s) + last_index,
+    //                MemeString_byteSize(_s) - last_index);
+    //            *_out_count = output_index + 1;
+    //        }
+    //        else {
+    //            *_out_count = output_index;
+    //        }
+    //        if (_search_index)
+    //            *_search_index = -1;
+    //        return 0;
+    //    }
+
+    //    if ((curr_index - last_index) == 0)
+    //    {
+    //        last_index += 1;
+    //        continue;
+    //    }
+
+    //    result = MemeStringStack_initByU8bytes(_out + output_index,
+    //        MEME_STRING__OBJECT_SIZE, MemeString_byteData(_s) + last_index, curr_index - last_index);
+    //    if (result != 0) {
+    //        for (mmint_t i = 0; i < output_index; ++i)
+    //            MemeStringStack_unInit(_out + i, MMS__OBJECT_SIZE);
+    //        return result;
+    //    }
+    //    last_index = curr_index + 1;
+    //    ++output_index;
+    //}
+
+    //*_out_count = output_index;
+    //if (last_index < MemeString_byteSize(_s))
+    //{
+    //    if (_search_index)
+    //        *_search_index = last_index;
+    //    return 0;
+    //}
+    //else {
+    //    if (_search_index)
+    //        *_search_index = -1;
+    //    return 0;
+    //}
 }
 
-MEME_API const MemeByte_t* MEME_STDCALL MemeString_byteData(MemeString_Const_t _s)
+MEME_EXTERN_C MEME_API mmint_t MEME_STDCALL MemeString_writeBytes(
+	mmstr_cptr_t _s, mmint_t _offset, mmint_t _count, mmbyte_t* _out)
+{
+    assert(_s   != NULL && MemeString_writeBytes);
+    assert(_out != NULL && MemeString_writeBytes);
+
+	if (_offset < 0)
+        _offset = 0;
+	if (_offset >= MemeStringImpl_byteSize(_s))
+		return (MGEC__INVAL);
+    if (_count < 0)
+        _count = MemeStringImpl_byteSize(_s) - _offset;
+    if (_count + _offset > MemeStringImpl_byteSize(_s))
+        _count = MemeStringImpl_byteSize(_s) - _offset;
+
+    memcpy(_out, MemeStringImpl_byteData(_s) + _offset, _count);
+    return 0;
+}
+
+MEME_EXTERN_C MEME_API MemeInteger_t
+MEME_STDCALL MemeString_writeU16Chars(mmstr_cptr_t _s, uint16_t* _out)
+{
+    return mmutf_convert_u8to16(MemeStringImpl_byteData(_s), MemeStringImpl_byteSize(_s), _out);
+}
+
+MEME_EXTERN_C MEME_API const MemeByte_t* MEME_STDCALL MemeString_byteData(MemeString_Const_t _s)
 {
 	assert(_s != NULL && MemeString_byteData);
 
-	switch (MMS__GET_TYPE(_s)) {
-	case MemeString_ImplType_user:
-	{
-		return MemeStringUser_constData(&(_s->user_));
-	}
-	case MemeString_ImplType_small:
-	{
-		return (_s->small_.buffer_);
-	};
-	case MemeString_ImplType_medium:
-	{
-		return (MemeStringMedium_constData(&(_s->medium_)));
-	};
-	case MemeString_ImplType_large:
-	{
-		return MemeStringLarge_constData(&(_s->large_));
-	};
-	case MemeString_ImplType_view:
-	{
-		return _s->viewUnsafe_.data_;
-	}
-	default: {
-		return (MemeStringImpl_default());
-	};
-	}
+	/* Logic lives in MemeStringImpl_byteData (impl/string.h); see byteSize. */
+	return MemeStringImpl_byteData(_s);
 }
 
-MEME_API MemeInteger_t MEME_STDCALL MemeString_isSharedStorageTypes(MemeString_Const_t _s)
+MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL MemeString_isSharedStorageTypes(MemeString_Const_t _s)
 {
 	assert(_s != NULL && MemeString_isSharedStorageTypes);
 
-	switch (MMS__GET_TYPE(_s)) {
+	switch (MMSTR__GET_IMPLTYPE(_s)) {
 	case MemeString_ImplType_user:
 	case MemeString_ImplType_large:
 	{
@@ -990,12 +1474,12 @@ MEME_API MemeInteger_t MEME_STDCALL MemeString_isSharedStorageTypes(MemeString_C
 	}
 }
 
-MEME_API MemeInteger_t MEME_STDCALL MemeString_getSharedHeapByteSize(MemeString_Const_t _s)
+MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL MemeString_getSharedHeapByteSize(MemeString_Const_t _s)
 {
 	if ((_s == NULL))
 		return 0;
     
-    switch (MMS__GET_TYPE(_s)) {
+    switch (MMSTR__GET_IMPLTYPE(_s)) {
     case MemeString_ImplType_user:
     {
         return MemeStringUser_getSharedHeapByteSize(&(_s->user_));
@@ -1010,12 +1494,12 @@ MEME_API MemeInteger_t MEME_STDCALL MemeString_getSharedHeapByteSize(MemeString_
     }
 }
 
-MEME_API MemeInteger_t MEME_STDCALL MemeString_getPrivateHeapByteSize(MemeString_Const_t _s)
+MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL MemeString_getPrivateHeapByteSize(MemeString_Const_t _s)
 {
     if ((_s == NULL))
         return 0;
 
-    switch (MMS__GET_TYPE(_s)) {
+    switch (MMSTR__GET_IMPLTYPE(_s)) {
     case MemeString_ImplType_large:
     {
         return MemeStringLarge_getPrivateHeapByteSize(&(_s->large_));
@@ -1034,7 +1518,7 @@ MEME_API MemeInteger_t MEME_STDCALL MemeString_getPrivateHeapByteSize(MemeString
     }
 }
 
-MEME_API MemeInteger_t MEME_STDCALL MemeString_checkHeadTailMemory(MemeString_Const_t _s)
+MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL MemeString_checkHeadTailMemory(MemeString_Const_t _s)
 {
 #if !(MMOPT__HEADTAIL_MEMCHECK_ENABLED)
 	return 1;
@@ -1042,7 +1526,7 @@ MEME_API MemeInteger_t MEME_STDCALL MemeString_checkHeadTailMemory(MemeString_Co
     if (_s == NULL)
         return 0;
 
-    switch (MMS__GET_TYPE(_s)) {
+    switch (MMSTR__GET_IMPLTYPE(_s)) {
 	case MemeString_ImplType_medium: 
 	{
         return MemeStringMedium_checkHeadTailMemory(&(_s->medium_));

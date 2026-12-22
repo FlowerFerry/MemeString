@@ -1,9 +1,11 @@
-
+﻿
 #ifndef MEMEPP_STRING_FWD_HPP_INCLUDED
 #define MEMEPP_STRING_FWD_HPP_INCLUDED
 
 #include "meme/string_fwd.h"
 #include "meme/string_builder_fwd.h"
+
+#include <memepp/common.hpp>
 
 #undef small
 
@@ -16,8 +18,9 @@
 #endif 
 
 namespace memepp {
-
-	class string;
+inline namespace MMPP_NAMESPACE {
+    class string;
+}
 
 	enum class string_storage_t {
 		small  = MemeString_StorageType_small,
@@ -25,40 +28,81 @@ namespace memepp {
 		large  = MemeString_StorageType_large,
 		user   = MemeString_StorageType_user,
 	};
+    using str_strg_t = string_storage_t;
 
 	enum class split_behavior_t {
 		keep_empty_parts = MemeFlag_KeepEmptyParts,
 		skip_empty_parts = MemeFlag_SkipEmptyParts
 	};
+    using split_behav_t = split_behavior_t;
 
-	enum case_sensitivity_t
+	enum class case_sensitivity_t : mmint_t
 	{
 		all_insensitive = MemeFlag_AllInsensitive,
 		case_sensitive  = MemeFlag_CaseSensitive,
-	 	simplified_traditional_sensitive = MemeFlag_SimplifiedTraditionalSensitive,
-		all_sensitive   = MemeFlag_AllSensitive
+	 	// simplified_traditional_sensitive = MemeFlag_SimplifiedTraditionalSensitive,
+        all_sensitive   = static_cast<int32_t>(MemeFlag_AllSensitive)
 	};
+    using case_sensit_t = case_sensitivity_t;
 
-	inline MemeString_t to_pointer(MemeStringStack_t& _s) noexcept
-	{
-		return reinterpret_cast<MemeString_t>(&_s);
-	}
-
-	inline MemeString_Const_t to_pointer(const MemeStringStack_t& _s) noexcept
-	{
-		return reinterpret_cast<MemeString_Const_t>(&_s);
-	}
-
-	inline mmsbldr_t to_pointer(mmsbldrstk_t& _s) noexcept
-	{
-		return reinterpret_cast<mmsbldr_t>(&_s);
-	}
-
-    inline mmsbldr_const_t to_pointer(const mmsbldrstk_t& _s) noexcept
+    inline constexpr case_sensit_t operator|(case_sensit_t _a, case_sensit_t _b) noexcept
     {
-        return reinterpret_cast<mmsbldr_const_t>(&_s);
+        return static_cast<case_sensit_t>(static_cast<int>(_a) | static_cast<int>(_b));
+    }
+	
+    inline constexpr case_sensit_t operator&(case_sensit_t _a, case_sensit_t _b) noexcept
+    {
+        return static_cast<case_sensit_t>(static_cast<int>(_a) & static_cast<int>(_b));
     }
 
+    inline constexpr case_sensit_t operator^(case_sensit_t _a, case_sensit_t _b) noexcept
+    {
+        return static_cast<case_sensit_t>(static_cast<int>(_a) ^ static_cast<int>(_b));
+    }
+
+    inline constexpr case_sensit_t operator~(case_sensit_t _a) noexcept
+    {
+        return static_cast<case_sensit_t>(~static_cast<int>(_a));
+    }
+
+    inline case_sensit_t& operator|=(case_sensit_t& _a, case_sensit_t _b) noexcept
+    {
+        return _a = _a | _b;
+    }
+
+    inline case_sensit_t& operator&=(case_sensit_t& _a, case_sensit_t _b) noexcept
+    {
+        return _a = _a & _b;
+    }
+
+    inline case_sensit_t& operator^=(case_sensit_t& _a, case_sensit_t _b) noexcept
+    {
+        return _a = _a ^ _b;
+    }
+
+	inline mmstr_ptr_t to_pointer(mmstrstk_t& _s) noexcept
+	{
+		return reinterpret_cast<mmstr_ptr_t>(&_s);
+	}
+
+	inline mmstr_cptr_t to_pointer(const mmstrstk_t& _s) noexcept
+	{
+		return reinterpret_cast<mmstr_cptr_t>(&_s);
+	}
+
+	inline mmsbldr_ptr_t to_pointer(mmsbldrstk_t& _s) noexcept
+	{
+		return reinterpret_cast<mmsbldr_ptr_t>(&_s);
+	}
+
+    inline mmsbldr_cptr_t to_pointer(const mmsbldrstk_t& _s) noexcept
+    {
+        return reinterpret_cast<mmsbldr_cptr_t>(&_s);
+    }
+
+    static_assert(sizeof(mmstrstk_t) == MMSTR__OBJ_SIZE, "mmstrstk_t size mismatch");
+    static_assert(static_cast<mmint_t>(case_sensit_t::all_sensitive) == -1, 
+        "case_sensitivity_t all_sensitive value mismatch");
 };
 
 #endif // !MEMEPP_STRING_FWD_HPP_INCLUDED

@@ -8,8 +8,8 @@
 
 #include "megopp/help/noncopyable.h"
 
-namespace megopp {
-namespace auxiliary {
+namespace mgpp {
+namespace help {
 
 class null_mutex
   : private noncopyable
@@ -35,9 +35,18 @@ public:
   void unlock()
   {
   }
+
+  void lock_shared()
+  {
+  }
+
+  void unlock_shared()
+  {
+  }
+
 };
 
-} // namespace auxiliary
+} 
 } // namespace megopp
 
 #endif // MEGOPP_AUXILIARY_NULL_MUTEX_HPP_INCLUDED
