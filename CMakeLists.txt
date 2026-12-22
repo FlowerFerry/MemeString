@@ -119,6 +119,9 @@ set(SRC_FILES
     src/meme_simd_handler.c
     src/meme_searcher.c
 )
+# Preserve the core source list before unit-test subdirectories reuse the
+# feature-local SRC_FILES variable for their own source lists.
+set(MMSTR_CORE_SRC_FILES ${SRC_FILES})
 
 add_library(${MMSTR_PROJECT_NAME} SHARED ${SRC_FILES})
 target_compile_definitions(${MMSTR_PROJECT_NAME} PRIVATE MEME_OPTION__BUILD_SHARED)

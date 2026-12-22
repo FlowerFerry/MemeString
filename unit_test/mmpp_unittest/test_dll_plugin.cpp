@@ -19,9 +19,10 @@
 
 // ---------------------------------------------------------------------------
 // Real module boundary: these tests dlopen/LoadLibrary a separately compiled
-// plugin.  That is the only way to exercise what import_from_dll and
-// export_into_dll actually exist for: a different CRT, a different allocator
-// and a different copy of the meme runtime on the other side.
+// plugin.  The plugin embeds a private copy of the MemeString core, so the
+// host and plugin use independent runtime code and globals (they still share
+// the process CRT).  import_from_dll/export_into_dll must keep host objects
+// valid after the plugin is unloaded.
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -72,9 +73,8 @@ plugin_fn lookup(module_handle _m, const char* _name)
 }
 void close_plugin(module_handle _m)
 {
-    // Deliberately unused: see plugin_module() for why the module is never
-    // unloaded.  Kept so the pair stays symmetric if that ever changes.
-    (void)_m;
+    if (_m)
+        ::FreeLibrary(_m);
 }
 #else
 using module_handle = void*;
@@ -105,25 +105,28 @@ const char kExpected[] =
     "plugin_payload_0123456789012345678901234567890123456789"
     "0123456789012345678901234567890123456789";
 
-// Loads the plugin once for the whole test binary.
-//
-// IMPORTANT: the plugin is intentionally never unloaded.  Objects returned by
-// import_from_dll have their payload copied, but the copy's internal refcount
-// block still carries free/realloc function pointers that live in the plugin's
-// code segment.  Releasing such an object after FreeLibrary/dlclose calls into
-// an unmapped module, so the plugin must outlive every imported object --
-// including any that Catch2 itself still holds while unwinding.  Letting the
-// process teardown reclaim the module sidesteps the ordering problem entirely.
-module_handle plugin_module()
-{
-    static module_handle handle = open_plugin();
-    return handle;
-}
-
+// Each test owns its own plugin load.  Tests that leave a plugin through
+// normal scope release the raw plugin object before plugin_guard unloads it;
+// unload tests call unload() explicitly and then keep using the host copy.
 struct plugin_guard
 {
-    module_handle handle = plugin_module();
+    module_handle handle = open_plugin();
+
+    plugin_guard() = default;
+    plugin_guard(const plugin_guard&) = delete;
+    plugin_guard& operator=(const plugin_guard&) = delete;
+
+    ~plugin_guard() { unload(); }
+
     bool ok() const { return handle != nullptr; }
+
+    void unload() noexcept
+    {
+        if (handle != nullptr) {
+            close_plugin(handle);
+            handle = nullptr;
+        }
+    }
 };
 
 // Empty when the plugin loaded; the platform error text otherwise.  Tests feed
@@ -336,4 +339,65 @@ TEST_CASE("plugin DLL — host -> plugin across all storage classes", "[dll][plu
         REQUIRE(host.storage_type() == memepp::string_storage_t::user);
         REQUIRE(std::memcmp(host.data(), expected.data(), expected.size()) == 0);
     }
+}
+
+TEST_CASE("plugin DLL — independent runtime large copy survives unload",
+          "[dll][plugin][unload]")
+{
+    plugin_guard p;
+    INFO(load_diagnostic());
+    REQUIRE(p.ok());
+
+    using make_fn = int (*)(mmstrstk_t*, mmint_t);
+    using identity_fn = const void* (*)();
+
+    auto make = reinterpret_cast<make_fn>(lookup(p.handle, "plugin_make_large_string"));
+    auto identity = reinterpret_cast<identity_fn>(lookup(p.handle, "plugin_runtime_identity"));
+    REQUIRE(make != nullptr);
+    REQUIRE(identity != nullptr);
+    REQUIRE(identity() != reinterpret_cast<const void*>(&MemeString_isEmpty));
+
+    mmstrstk_t raw;
+    REQUIRE(make(&raw, MMSTR__OBJ_SIZE) == 0);
+    REQUIRE(MemeString_storageType(memepp::to_pointer(raw)) == MemeString_StorageType_large);
+
+    // The host deep-copies the plugin-owned payload into its own runtime.
+    auto imported = memepp::import_from_dll<memepp::string>(raw, MMSTR__OBJ_SIZE);
+    REQUIRE(mmstrstk_uninit_v0(&raw, MMSTR__OBJ_SIZE) == 0);
+
+    p.unload();
+    REQUIRE(p.handle == nullptr);
+
+    const auto expected_len = std::strlen(kExpected);
+    REQUIRE(imported.size() == static_cast<memepp::string::size_type>(expected_len));
+    REQUIRE(std::memcmp(imported.data(), kExpected, expected_len) == 0);
+}
+
+TEST_CASE("plugin DLL — independent runtime user copy survives unload",
+          "[dll][plugin][unload]")
+{
+    plugin_guard p;
+    INFO(load_diagnostic());
+    REQUIRE(p.ok());
+
+    using make_fn = int (*)(mmstrstk_t*, mmint_t);
+    auto make_user = reinterpret_cast<make_fn>(lookup(p.handle, "plugin_make_user_string"));
+    REQUIRE(make_user != nullptr);
+
+    mmstrstk_t raw;
+    REQUIRE(make_user(&raw, MMSTR__OBJ_SIZE) == 0);
+    REQUIRE(MemeString_storageType(memepp::to_pointer(raw)) == MemeString_StorageType_user);
+
+    // Import copies bytes away from the plugin's user storage.  Releasing the
+    // original raw object still runs the plugin-side user destructor while the
+    // plugin is mapped.
+    auto imported = memepp::import_from_dll<memepp::string>(raw, MMSTR__OBJ_SIZE);
+    REQUIRE(mmstrstk_uninit_v0(&raw, MMSTR__OBJ_SIZE) == 0);
+
+    p.unload();
+    REQUIRE(p.handle == nullptr);
+
+    const std::string expected(320, 'u');
+    REQUIRE(imported.size() == static_cast<memepp::string::size_type>(expected.size()));
+    REQUIRE(std::memcmp(imported.data(), expected.data(), expected.size()) == 0);
 }
