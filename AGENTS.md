@@ -151,7 +151,8 @@ Corresponding specializations exist for `buffer` (`buffer_tmpimpl.hpp`), `varian
 | medium | New allocation + copy | swap → ownership transfer, source becomes empty |
 | large | Refcount increment (NO copy, shared) | swap → ownership transfer |
 | user | Refcount increment (NO copy, shared) | swap → ownership transfer |
-| view | Deep copy via `initByU8bytes` | swap → ownership transfer |
+| view (borrowed) | Deep copy via `to_string()` → owned bytes | deep copy, then reset the source view |
+| view (large/user-backed) | Refcount increment (NO copy, shared) via `to_string()` | share/same policy, then reset the source view |
 
 #### Usage Pattern
 

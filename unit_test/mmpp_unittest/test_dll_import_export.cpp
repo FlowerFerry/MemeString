@@ -94,8 +94,10 @@ size_t user_payload_size(const void* _p)
 // ============================================================================
 
 // ---------------------------------------------------------------------------
-// string_view: a view does not own its bytes, so import and export(const&)
-// must deep-copy.  Verified by mutating the backing store afterwards.
+// string_view: borrowed backing stores are copied on export; views backed by
+// shared large/user storage keep that storage shared via refcount.  DLL -> Host
+// import always deep-copies.  Verified with observable backing-store changes
+// and data-address comparisons.
 // ---------------------------------------------------------------------------
 
 TEST_CASE("memepp::string_view DLL import — deep copies the backing store", "[dll][string_view]")
@@ -123,7 +125,7 @@ TEST_CASE("memepp::string_view DLL import — deep copies the backing store", "[
     }
 }
 
-TEST_CASE("memepp::string_view DLL export — const& deep copies the backing store", "[dll][string_view]")
+TEST_CASE("memepp::string_view DLL export — const& copies a borrowed backing store", "[dll][string_view]")
 {
     char backing[16];
     std::strcpy(backing, kSmallString);
@@ -134,11 +136,47 @@ TEST_CASE("memepp::string_view DLL export — const& deep copies the backing sto
     MEGOPP_UTIL__ON_SCOPE_CLEANUP([&]() { mmstrstk_uninit_v0(&stk, MMSTR__OBJ_SIZE); });
 
     REQUIRE_CSTR_EQ(MemeString_cStr(memepp::to_pointer(stk)), kSmallString);
+    REQUIRE(MemeString_byteData(memepp::to_pointer(stk)) !=
+        reinterpret_cast<const mmbyte_t*>(backing));
 
-    // A view cannot be shared across the boundary: the export owns a copy,
-    // so clobbering the backing store leaves it intact.
+    // A borrowed view cannot be shared across the boundary: the export owns a
+    // copy, so clobbering the backing store leaves it intact.
     std::strcpy(backing, "MUTATED");
     REQUIRE_CSTR_EQ(MemeString_cStr(memepp::to_pointer(stk)), kSmallString);
+}
+
+TEST_CASE("memepp::string_view DLL export — large source shares storage", "[dll][string_view]")
+{
+    const memepp::string source{
+        kLongString, static_cast<mmint_t>(std::strlen(kLongString)),
+        memepp::string_storage_t::large };
+    REQUIRE(source.storage_type() == memepp::string_storage_t::large);
+
+    memepp::string_view sv{ source };
+    REQUIRE(sv.storage_type() == memepp::string_storage_t::large);
+
+    auto stk = memepp::export_into_dll<mmstrstk_t>(sv, MMSTR__OBJ_SIZE);
+    MEGOPP_UTIL__ON_SCOPE_CLEANUP([&]() { mmstrstk_uninit_v0(&stk, MMSTR__OBJ_SIZE); });
+
+    REQUIRE_CSTR_EQ(MemeString_cStr(memepp::to_pointer(stk)), kLongString);
+    REQUIRE(MemeString_byteData(memepp::to_pointer(stk)) ==
+        reinterpret_cast<const mmbyte_t*>(sv.data()));
+}
+
+TEST_CASE("memepp::string_view DLL export — user source shares storage", "[dll][string_view]")
+{
+    auto source = mm_from(std::string{ kLongString });
+    REQUIRE(source.storage_type() == memepp::string_storage_t::user);
+
+    memepp::string_view sv{ source };
+    REQUIRE(sv.storage_type() == memepp::string_storage_t::user);
+
+    auto stk = memepp::export_into_dll<mmstrstk_t>(sv, MMSTR__OBJ_SIZE);
+    MEGOPP_UTIL__ON_SCOPE_CLEANUP([&]() { mmstrstk_uninit_v0(&stk, MMSTR__OBJ_SIZE); });
+
+    REQUIRE_CSTR_EQ(MemeString_cStr(memepp::to_pointer(stk)), kLongString);
+    REQUIRE(MemeString_byteData(memepp::to_pointer(stk)) ==
+        reinterpret_cast<const mmbyte_t*>(sv.data()));
 }
 
 TEST_CASE("memepp::string_view DLL export — && transfers the view", "[dll][string_view]")

@@ -452,10 +452,10 @@ inline namespace MMPP_NAMESPACE {
     }
 
     // --- string_view -----------------------------------------------------
-    // A view does not own its bytes, so exporting it by const& must deep-copy.
-    // Building a temporary string and delegating to the string overload keeps a
-    // single copy path; the temporary dies right after the export, so the
-    // receiving side never shares the view's backing store.
+    // Export follows the view's storage tier through string_view::to_string().
+    // A borrowed view (storage type view) is copied into owned bytes.  A view
+    // backed by shared large/user storage keeps that storage shared via a
+    // refcount increment.  DLL -> Host import still always deep-copies.
 
     template<>
 	inline mmstrstk_t export_into_dll(const memepp::string_view& _obj, mmint_t _struct_size)
@@ -469,8 +469,8 @@ inline namespace MMPP_NAMESPACE {
     template<>
 	inline mmstrstk_t export_into_dll(memepp::string_view&& _obj, mmint_t _struct_size)
 	{
-        // A view never owns its bytes, so there is no ownership to transfer:
-        // deep-copy regardless, then reset the source to make the move explicit.
+        // Borrowed views are copied by to_string(); shared large/user views
+        // keep the backing storage shared.  Reset the source view explicitly.
         auto result = export_into_dll<mmstrstk_t>(
             static_cast<const memepp::string_view&>(_obj), _struct_size);
         _obj = memepp::string_view{};
