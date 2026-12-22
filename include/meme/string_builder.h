@@ -94,6 +94,7 @@ MEME_STDCALL MemeStringBuilder_reserveParts(mmsbldr_ptr_t _builder, mmint_t _cou
 MEME_API mmint_t
 MEME_STDCALL MemeStringBuilder_size(mmsbldr_cptr_t _builder);
 
+//! @return 1 if the builder has no content, 0 otherwise.
 MEME_API int
 MEME_STDCALL MemeStringBuilder_isEmpty(mmsbldr_cptr_t _builder);
 

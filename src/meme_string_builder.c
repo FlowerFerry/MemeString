@@ -381,9 +381,9 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringBuilder_isEmpty(mmsbldr_cptr_t
     for (size_t index = 0, partCount = cvector_size(_builder->parts_); index < partCount; ++index)
     {
         if (!MemeString_isEmpty((mmstr_cptr_t)&(_builder->parts_[index].str)))
-            return 1;
+            return 0;
     }
-    return 0;
+    return 1;
 }
 
 MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringBuilder_clear(mmsbldr_ptr_t _builder)

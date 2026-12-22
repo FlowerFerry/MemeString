@@ -265,7 +265,7 @@ inline namespace MMPP_NAMESPACE {
 
 	MEMEPP__IMPL_INLINE bool string_builder::empty() const noexcept
 	{
-		return MemeStringBuilder_isEmpty(memepp::to_pointer(data_)) == 0;
+		return MemeStringBuilder_isEmpty(memepp::to_pointer(data_)) != 0;
 	}
 
 	MEMEPP__IMPL_INLINE string_builder::size_type string_builder::part_count() const noexcept
