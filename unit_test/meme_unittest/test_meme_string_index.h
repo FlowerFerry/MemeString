@@ -140,6 +140,72 @@ MU_TEST(test_match_count_with_utf8bytes)
     mmstrstk_uninit(&s);
 }
 
+MU_TEST(test_match_count_offset_bounds)
+{
+    mmstrstk_t s, empty;
+
+    init_cstr(&s, "abc");
+    init_cstr(&empty, "");
+
+    /* Offset at the last byte still searches from there. */
+    mu_assert(MemeString_matchCountWithUtf8bytes(AS_MMSTR_C(&s), 2,
+        (const mmbyte_t*)"c", 1, MemeFlag_AllSensitive) == 1,
+        "offset at the last byte must still count 'c'");
+
+    /* Offset at/past the end counts nothing and agrees with indexOf (-1). */
+    mu_assert(MemeString_matchCountWithUtf8bytes(AS_MMSTR_C(&s), 3,
+        (const mmbyte_t*)"c", 1, MemeFlag_AllSensitive) == 0,
+        "offset == count must return 0 matches");
+    mu_assert(MemeString_matchCountWithUtf8bytes(AS_MMSTR_C(&s), 4,
+        (const mmbyte_t*)"c", 1, MemeFlag_AllSensitive) == 0,
+        "offset > count must return 0 matches");
+    mu_assert(MemeString_indexOfWithUtf8bytes(AS_MMSTR_C(&s), 3,
+        (const mmbyte_t*)"c", 1, MemeFlag_AllSensitive) == -1,
+        "indexOf at offset == count must be -1");
+    mu_assert(MemeString_indexOfWithUtf8bytes(AS_MMSTR_C(&s), 4,
+        (const mmbyte_t*)"c", 1, MemeFlag_AllSensitive) == -1,
+        "indexOf past the end must be -1");
+    mu_assert(MemeString_matchCountWithUtf8bytes(AS_MMSTR_C(&s), MMINT_MAX,
+        (const mmbyte_t*)"c", 1, MemeFlag_AllSensitive) == 0,
+        "offset at MMINT_MAX must return 0 matches");
+
+    /* Non-matching needle returns 0 at both valid and out-of-range offsets. */
+    mu_assert(MemeString_matchCountWithUtf8bytes(AS_MMSTR_C(&s), 0,
+        (const mmbyte_t*)"z", 1, MemeFlag_AllSensitive) == 0,
+        "absent needle must count 0");
+    mu_assert(MemeString_matchCountWithUtf8bytes(AS_MMSTR_C(&s), 4,
+        (const mmbyte_t*)"z", 1, MemeFlag_AllSensitive) == 0,
+        "absent needle at out-of-range offset must count 0");
+
+    /* Negative offset clamps to 0. */
+    mu_assert(MemeString_matchCountWithUtf8bytes(AS_MMSTR_C(&s), -1,
+        (const mmbyte_t*)"c", 1, MemeFlag_AllSensitive) == 1,
+        "negative offset must clamp to 0");
+
+    /* Empty string returns 0 for every offset. */
+    mu_assert(MemeString_matchCountWithUtf8bytes(AS_MMSTR_C(&empty), 0,
+        (const mmbyte_t*)"c", 1, MemeFlag_AllSensitive) == 0,
+        "empty string must count 0 at offset 0");
+    mu_assert(MemeString_matchCountWithUtf8bytes(AS_MMSTR_C(&empty), 1,
+        (const mmbyte_t*)"c", 1, MemeFlag_AllSensitive) == 0,
+        "empty string must count 0 at offset 1");
+
+    /* Overlapping matches keep the existing rule. */
+    init_cstr(&empty, "aaaa");
+    mu_assert(MemeString_matchCountWithUtf8bytes(AS_MMSTR_C(&empty), 0,
+        (const mmbyte_t*)"aa", 2, MemeFlag_AllSensitive) == 3,
+        "'aaaa' must count 3 overlapping 'aa' matches");
+    mu_assert(MemeString_matchCountWithUtf8bytes(AS_MMSTR_C(&empty), 3,
+        (const mmbyte_t*)"aa", 2, MemeFlag_AllSensitive) == 0,
+        "offset 3 on 'aaaa' must count 0 matches");
+    mu_assert(MemeString_matchCountWithUtf8bytes(AS_MMSTR_C(&empty), 4,
+        (const mmbyte_t*)"aa", 2, MemeFlag_AllSensitive) == 0,
+        "offset 4 on 'aaaa' must count 0 matches");
+
+    mmstrstk_uninit(&s);
+    mmstrstk_uninit(&empty);
+}
+
 MU_TEST(test_starts_match_with_utf8bytes)
 {
     mmstrstk_t s;
@@ -222,6 +288,7 @@ MU_TEST_SUITE(test_meme_string_index)
     MU_RUN_TEST(test_last_index_of_with_utf8bytes_insensitive);
     MU_RUN_TEST(test_match_count_with_utf8bytes);
     MU_RUN_TEST(test_match_count_insensitive);
+    MU_RUN_TEST(test_match_count_offset_bounds);
     MU_RUN_TEST(test_starts_match_with_utf8bytes);
     MU_RUN_TEST(test_ends_match_with_utf8bytes);
     MU_RUN_TEST(test_starts_match_with_other);

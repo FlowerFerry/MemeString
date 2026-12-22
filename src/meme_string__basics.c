@@ -1089,8 +1089,8 @@ MemeString_matchCountWithUtf8bytes(
 
     if (MEGO_SYMBOL__UNLIKELY(_offset < 0))
         _offset = 0;
-    if (_offset > count - 1)
-        _offset = count - 1;
+    if (_offset >= count)
+        return 0;
     if (_needle_len < 0)
         _needle_len = strlen((const char*)_needle);
 
