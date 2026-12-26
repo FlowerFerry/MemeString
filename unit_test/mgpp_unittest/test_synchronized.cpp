@@ -8,6 +8,24 @@
 using mgpp::thrd::synchronized_value;
 using mgpp::thrd::shared_synchronized_value;
 
+TEMPLATE_TEST_CASE("synchronized values copy independently", "[synchronized]",
+                   synchronized_value<int>, shared_synchronized_value<int>)
+{
+    const TestType source{42};
+    TestType copy{source};
+    TestType assigned{7};
+    assigned = source;
+    REQUIRE(*copy.rlock() == 42);
+    REQUIRE(*assigned.rlock() == 42);
+
+    *copy.wlock() = 99;
+    const auto& alias = assigned;
+    assigned = alias;
+    REQUIRE(*source.rlock() == 42);
+    REQUIRE(*assigned.rlock() == 42);
+    REQUIRE(*copy.rlock() == 99);
+}
+
 // ============================================================
 // synchronized_value (std::mutex, exclusive locking)
 // ============================================================

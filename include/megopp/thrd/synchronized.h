@@ -386,18 +386,18 @@ public:
     
     synchronized_value(const synchronized_value& _other)
     {
-        auto wlock = wlock();
-        auto rlock = _other.rlock();
-        *wlock = *rlock;
+        auto dst = wlock();
+        auto src = _other.rlock();
+        *dst = *src;
     }
 
     inline synchronized_value& operator=(const synchronized_value& _other)
     {
         if (this != &_other)
         {
-            auto wlock = wlock();
-            auto rlock = _other.rlock();
-            *wlock = *rlock;
+            auto dst = wlock();
+            auto src = _other.rlock();
+            *dst = *src;
         }
         return *this;
     }

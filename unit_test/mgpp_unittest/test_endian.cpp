@@ -32,12 +32,12 @@ TEST_CASE("bit_field_member basic", "[bit_field_member]")
     REQUIRE(u_0_1.bfm / 2 == 1);
     REQUIRE(u_0_1.bfm + 2 == 5);
     REQUIRE(u_0_1.bfm - 2 == 1);
-    REQUIRE(u_0_1.bfm & 2 == 2);
-    REQUIRE(u_0_1.bfm | 2 == 3);
-    REQUIRE(u_0_1.bfm ^ 2 == 1);
+    REQUIRE((u_0_1.bfm & 2) == 2);
+    REQUIRE((u_0_1.bfm | 2) == 3);
+    REQUIRE((u_0_1.bfm ^ 2) == 1);
     REQUIRE(~u_0_1.bfm == 0xFC);
-    REQUIRE(u_0_1.bfm << 2 == 12);
-    REQUIRE(u_0_1.bfm >> 2 == 0);
+    REQUIRE((u_0_1.bfm << 2) == 12);
+    REQUIRE((u_0_1.bfm >> 2) == 0);
     REQUIRE(!u_0_1.bfm == false);
         
     REQUIRE(u_0_1.bfm == 3);
@@ -84,12 +84,12 @@ TEST_CASE("bit_field_member basic", "[bit_field_member]")
     REQUIRE(u_4_1.bfm / 2 == 1);
     REQUIRE(u_4_1.bfm + 2 == 5);
     REQUIRE(u_4_1.bfm - 2 == 1);
-    REQUIRE(u_4_1.bfm & 2 == 2);
-    REQUIRE(u_4_1.bfm | 2 == 3);
-    REQUIRE(u_4_1.bfm ^ 2 == 1);
+    REQUIRE((u_4_1.bfm & 2) == 2);
+    REQUIRE((u_4_1.bfm | 2) == 3);
+    REQUIRE((u_4_1.bfm ^ 2) == 1);
     REQUIRE(~u_4_1.bfm == 0xFC);
-    REQUIRE(u_4_1.bfm << 2 == 12);
-    REQUIRE(u_4_1.bfm >> 2 == 0);
+    REQUIRE((u_4_1.bfm << 2) == 12);
+    REQUIRE((u_4_1.bfm >> 2) == 0);
     REQUIRE(!u_4_1.bfm == false);
 
     REQUIRE(u_4_1.bfm == 3);
@@ -139,12 +139,12 @@ TEST_CASE("bit_field_member basic", "[bit_field_member]")
     REQUIRE(u_1_1.bfm / 2 == 1);
     REQUIRE(u_1_1.bfm + 2 == 5);
     REQUIRE(u_1_1.bfm - 2 == 1);
-    REQUIRE(u_1_1.bfm & 2 == 2);
-    REQUIRE(u_1_1.bfm | 2 == 3);
-    REQUIRE(u_1_1.bfm ^ 2 == 1);
+    REQUIRE((u_1_1.bfm & 2) == 2);
+    REQUIRE((u_1_1.bfm | 2) == 3);
+    REQUIRE((u_1_1.bfm ^ 2) == 1);
     REQUIRE(~u_1_1.bfm == 0xFFFC);
-    REQUIRE(u_1_1.bfm << 2 == 12);
-    REQUIRE(u_1_1.bfm >> 2 == 0);
+    REQUIRE((u_1_1.bfm << 2) == 12);
+    REQUIRE((u_1_1.bfm >> 2) == 0);
     REQUIRE(!u_1_1.bfm == false);
 
     REQUIRE(u_1_1.bfm++ == 3);
@@ -190,12 +190,12 @@ TEST_CASE("bit_field_member basic", "[bit_field_member]")
     REQUIRE(u_3_1.bfm / 2 == 1);
     REQUIRE(u_3_1.bfm + 2 == 5);
     REQUIRE(u_3_1.bfm - 2 == 1);
-    REQUIRE(u_3_1.bfm & 2 == 2);
-    REQUIRE(u_3_1.bfm | 2 == 3);
-    REQUIRE(u_3_1.bfm ^ 2 == 1);
+    REQUIRE((u_3_1.bfm & 2) == 2);
+    REQUIRE((u_3_1.bfm | 2) == 3);
+    REQUIRE((u_3_1.bfm ^ 2) == 1);
     REQUIRE(~u_3_1.bfm == 0xFFFC);
-    REQUIRE(u_3_1.bfm << 2 == 12);
-    REQUIRE(u_3_1.bfm >> 2 == 0);
+    REQUIRE((u_3_1.bfm << 2) == 12);
+    REQUIRE((u_3_1.bfm >> 2) == 0);
     REQUIRE(!u_3_1.bfm == false);
     
     REQUIRE(u_3_1.bfm++ == 3);
@@ -241,12 +241,12 @@ TEST_CASE("bit_field_member basic", "[bit_field_member]")
     REQUIRE(u_2_1.bfm / 2 == 0x7F);
     REQUIRE(u_2_1.bfm + 2 == 0x101);
     REQUIRE(u_2_1.bfm - 2 == 0xFD);
-    REQUIRE(u_2_1.bfm & 0x0F == 0x0F);
-    REQUIRE(u_2_1.bfm | 0x0F == 0xFF);
-    REQUIRE(u_2_1.bfm ^ 0x0F == 0xF0);
+    REQUIRE((u_2_1.bfm & 0x0F) == 0x0F);
+    REQUIRE((u_2_1.bfm | 0x0F) == 0xFF);
+    REQUIRE((u_2_1.bfm ^ 0x0F) == 0xF0);
     REQUIRE(~u_2_1.bfm == 0xFFFFFF00);
-    REQUIRE(u_2_1.bfm << 2 == 0x3FC);
-    REQUIRE(u_2_1.bfm >> 2 == 0x3F);
+    REQUIRE((u_2_1.bfm << 2) == 0x3FC);
+    REQUIRE((u_2_1.bfm >> 2) == 0x3F);
     REQUIRE(!u_2_1.bfm == false);
 
     REQUIRE(u_2_1.bfm++ == 0xFF);
