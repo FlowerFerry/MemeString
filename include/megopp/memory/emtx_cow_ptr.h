@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 #include <shared_mutex>
+#include <type_traits>
 
 namespace mgpp {
 namespace mem {
@@ -18,6 +19,11 @@ template <
     typename _GenrcMutex = std::shared_mutex>
 class emtx_cow_ptr 
 {
+    // Defer overload selection while still requiring the actual mutex to be null.
+    template<typename _Mutex>
+    using enable_if_null_mutex = std::enable_if_t<
+        std::is_same_v<_Mutex, _GenrcMutex> && std::is_same_v<_Mutex, megopp::help::null_mutex>, int>;
+
 public:
 
     emtx_cow_ptr() noexcept
@@ -82,9 +88,7 @@ public:
         : ptr_(std::move(_ptr))
     {}
 
-    template<
-        typename = std::enable_if_t<
-            std::is_same<_GenrcMutex, megopp::help::null_mutex>::value>>
+    template<typename _Mutex = _GenrcMutex, enable_if_null_mutex<_Mutex> = 0>
     inline emtx_cow_ptr& assign(const emtx_cow_ptr& _other)
     {
         if (this != &_other) {
@@ -102,9 +106,7 @@ public:
         return *this;
     }
 
-    template<
-        typename = std::enable_if_t<
-            std::is_same<_GenrcMutex, megopp::help::null_mutex>::value>>
+    template<typename _Mutex = _GenrcMutex, enable_if_null_mutex<_Mutex> = 0>
     inline emtx_cow_ptr& assign(emtx_cow_ptr&& _other)
     {
         if (this != &_other) {
@@ -146,9 +148,7 @@ public:
         return *this;
     }
 
-    template<
-        typename = std::enable_if_t<
-            std::is_same<_GenrcMutex, megopp::help::null_mutex>::value>>
+    template<typename _Mutex = _GenrcMutex, enable_if_null_mutex<_Mutex> = 0>
     inline std::shared_ptr<const _Ty> read() const
     {
         return ptr_;
@@ -255,9 +255,7 @@ public:
         return ptr_;
     }
 
-    template<
-        typename = std::enable_if_t<
-            std::is_same<_GenrcMutex, megopp::help::null_mutex>::value>>
+    template<typename _Mutex = _GenrcMutex, enable_if_null_mutex<_Mutex> = 0>
     inline std::shared_ptr<_Ty> release()
     {
         return std::move(ptr_);

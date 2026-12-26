@@ -3,6 +3,7 @@
 #include <memepp/string.hpp>
 #include <memepp/string_builder.hpp>
 #include <memepp/buffer.hpp>
+#include <memepp/variable_buffer.hpp>
 #include <memepp/variant.hpp>
 #include <memepp/varts.hpp>
 
@@ -24,6 +25,39 @@
 // ============================================================================
 
 namespace {
+
+// Catch2 v2 assertions must stay on the test thread. Start the readers
+// together and keep their results separate until all copies are destroyed.
+template<class T, class Check>
+void check_concurrent_copies(const T& source, Check matches)
+{
+    constexpr int kThreads = 8;
+    constexpr int kIterations = 100;
+    int completed[kThreads]{};
+    std::atomic<int> ready{0};
+    std::vector<std::thread> workers;
+    for (int t = 0; t < kThreads; ++t) {
+        workers.emplace_back([&, t] {
+            ++ready;
+            while (ready.load() != kThreads)
+                std::this_thread::yield();
+            for (int i = 0; i < kIterations; ++i) {
+                T constructed{source};
+                T assigned;
+                assigned = source;
+                if (!matches(constructed) || !matches(assigned))
+                    break;
+                ++completed[t];
+            }
+        });
+    }
+    for (auto& worker : workers)
+        worker.join();
+    for (int t = 0; t < kThreads; ++t) {
+        CAPTURE(t);
+        REQUIRE(completed[t] == kIterations);
+    }
+}
 
 // Long payload to force large storage (> medium limit of 200 bytes)
 const char kLongPayload[] =
@@ -69,6 +103,28 @@ static void user_string_destructor(void* p) {
     user_payload_destructor(p);
 }
 
+TEST_CASE("memepp::string concurrent copies have independent small and medium storage",
+          "[thread_safety][string]")
+{
+    using storage = memepp::string_storage_t;
+    for (const auto tier : {storage::small, storage::medium}) {
+        CAPTURE(tier);
+        const mmint_t length = tier == storage::small ? 5 : 64;
+        const memepp::string source{kLongPayload, length, tier};
+        REQUIRE(source.storage_type() == tier);
+        check_concurrent_copies(source, [&](memepp::string& copy) {
+            if (copy.data() == source.data() || copy.size() != length ||
+                std::memcmp(copy.data(), kLongPayload, length) != 0)
+                return false;
+            copy.reset();
+            return copy.empty() && source.size() == length;
+        });
+        REQUIRE(source.storage_type() == tier);
+        REQUIRE(source.size() == length);
+        REQUIRE(std::memcmp(source.data(), kLongPayload, length) == 0);
+    }
+}
+
 TEST_CASE("memepp::string concurrent copy — large storage", "[thread_safety][string]")
 {
     // Create shared source with large storage
@@ -76,38 +132,13 @@ TEST_CASE("memepp::string concurrent copy — large storage", "[thread_safety][s
                           memepp::string_storage_t::large};
     REQUIRE(source.storage_type() == memepp::string_storage_t::large);
 
-    constexpr int kThreads = 8;
-    constexpr int kIterations = 100;
-    std::vector<std::thread> threads;
-    std::atomic<int> success_count{0};
-
-    for (int t = 0; t < kThreads; ++t) {
-        threads.emplace_back([&]() {
-            for (int i = 0; i < kIterations; ++i) {
-                // Concurrent copy construction
-                memepp::string copy1{source};
-                REQUIRE(copy1 == source);
-                REQUIRE(copy1.size() == source.size());
-
-                // Concurrent copy assignment
-                memepp::string copy2;
-                copy2 = source;
-                REQUIRE(copy2 == source);
-                REQUIRE(copy2.size() == source.size());
-
-                success_count++;
-            }
-        });
-    }
-
-    for (auto& t : threads) {
-        t.join();
-    }
+    check_concurrent_copies(source, [&](const memepp::string& copy) {
+        return copy == source && copy.size() == source.size() && copy.data() == source.data();
+    });
 
     // Verify source is still valid
     REQUIRE(source.size() == static_cast<mmint_t>(kLongPayloadLen));
     REQUIRE(source.storage_type() == memepp::string_storage_t::large);
-    REQUIRE(success_count == kThreads * kIterations);
 }
 
 TEST_CASE("memepp::string concurrent copy — user storage destructor", "[thread_safety][string]")
@@ -117,8 +148,8 @@ TEST_CASE("memepp::string concurrent copy — user storage destructor", "[thread
     {
         // Create user storage source using C API
         auto* payload = new UserPayload;
-        payload->data = new char[kLongPayloadLen];
-        std::memcpy(payload->data, kLongPayload, kLongPayloadLen);
+        payload->data = new char[sizeof(kLongPayload)];
+        std::memcpy(payload->data, kLongPayload, sizeof(kLongPayload));
         payload->size = kLongPayloadLen;
 
         mmstrstk_t raw;
@@ -128,27 +159,12 @@ TEST_CASE("memepp::string concurrent copy — user storage destructor", "[thread
         memepp::string source{std::move(raw)};
         REQUIRE(source.storage_type() == memepp::string_storage_t::user);
 
-        // Concurrent copy
-        constexpr int kThreads = 8;
-        constexpr int kIterations = 100;
-        std::vector<std::thread> threads;
-
-        for (int t = 0; t < kThreads; ++t) {
-            threads.emplace_back([&]() {
-                for (int i = 0; i < kIterations; ++i) {
-                    memepp::string copy{source};
-                    REQUIRE(copy == source);
-                    // copy destructor should not trigger user destructor
-                    // (refcount > 0)
-                }
-            });
-        }
-
-        for (auto& t : threads) {
-            t.join();
-        }
+        check_concurrent_copies(source, [&](const memepp::string& copy) {
+            return copy == source && copy.data() == source.data();
+        });
 
         // Source should still be valid
+        REQUIRE(g_user_destroy_count.load() == 0);
         REQUIRE(source.storage_type() == memepp::string_storage_t::user);
         REQUIRE(source.size() == static_cast<mmint_t>(kLongPayloadLen));
 
@@ -170,42 +186,34 @@ TEST_CASE("memepp::buffer concurrent copy — large storage", "[thread_safety][b
     memepp::buffer source{data, sizeof(data), memepp::buffer_storage_t::large};
     REQUIRE(source.storage_type() == memepp::buffer_storage_t::large);
 
-    constexpr int kThreads = 8;
-    constexpr int kIterations = 100;
-    std::vector<std::thread> threads;
-    std::atomic<int> success_count{0};
-
-    for (int t = 0; t < kThreads; ++t) {
-        threads.emplace_back([&]() {
-            for (int i = 0; i < kIterations; ++i) {
-                // Concurrent copy construction
-                memepp::buffer copy1{source};
-                REQUIRE(copy1 == source);
-                REQUIRE(copy1.size() == source.size());
-
-                // Concurrent copy assignment
-                memepp::buffer copy2;
-                copy2 = source;
-                REQUIRE(copy2 == source);
-                REQUIRE(copy2.size() == source.size());
-
-                success_count++;
-            }
-        });
-    }
-
-    for (auto& t : threads) {
-        t.join();
-    }
+    check_concurrent_copies(source, [&](const memepp::buffer& copy) {
+        return copy == source && copy.size() == source.size() && copy.data() == source.data();
+    });
 
     // Verify source is still valid
     REQUIRE(source.size() == sizeof(data));
     REQUIRE(source.storage_type() == memepp::buffer_storage_t::large);
-    REQUIRE(success_count == kThreads * kIterations);
 }
 
-// Note: memepp::buffer does not support user storage type in the current API
-// Only large storage is tested for buffer
+TEST_CASE("memepp::variable_buffer concurrent copies can be modified independently",
+          "[thread_safety][variable_buffer]")
+{
+    for (mmint_t length : {5, 128}) {
+        CAPTURE(length);
+        const memepp::variable_buffer source{length, 0xA5};
+        REQUIRE(source.size() == length);
+        check_concurrent_copies(source, [&](memepp::variable_buffer& copy) {
+            if (copy.data() == source.data() || copy != source || copy.size() != length)
+                return false;
+            copy[0] = 0;
+            copy.push_back(0xFF);
+            return copy.size() == length + 1 && copy.front() == 0 && copy.back() == 0xFF &&
+                   source.size() == length && source.front() == 0xA5;
+        });
+        REQUIRE(source.size() == length);
+        REQUIRE(source.count(0xA5) == length);
+    }
+}
 
 // ============================================================================
 // variant tests
@@ -219,38 +227,14 @@ TEST_CASE("memepp::variant concurrent copy — string payload", "[thread_safety]
     memepp::variant source{str};
     REQUIRE(source.is_type(memepp::meta::typid::string));
 
-    constexpr int kThreads = 8;
-    constexpr int kIterations = 100;
-    std::vector<std::thread> threads;
-    std::atomic<int> success_count{0};
-
-    for (int t = 0; t < kThreads; ++t) {
-        threads.emplace_back([&]() {
-            for (int i = 0; i < kIterations; ++i) {
-                // Concurrent copy construction
-                memepp::variant copy1{source};
-                REQUIRE(copy1.is_type(memepp::meta::typid::string));
-                REQUIRE(copy1.get_or<memepp::string>() == source.get_or<memepp::string>());
-
-                // Concurrent copy assignment
-                memepp::variant copy2;
-                copy2 = source;
-                REQUIRE(copy2.is_type(memepp::meta::typid::string));
-                REQUIRE(copy2.get_or<memepp::string>() == source.get_or<memepp::string>());
-
-                success_count++;
-            }
-        });
-    }
-
-    for (auto& t : threads) {
-        t.join();
-    }
+    check_concurrent_copies(source, [&](const memepp::variant& copy) {
+        return copy.is_type(memepp::meta::typid::string) &&
+               copy.get_or<memepp::string>() == str;
+    });
 
     // Verify source is still valid
     REQUIRE(source.is_type(memepp::meta::typid::string));
     REQUIRE(source.get_or<memepp::string>().size() == static_cast<mmint_t>(kLongPayloadLen));
-    REQUIRE(success_count == kThreads * kIterations);
 }
 
 TEST_CASE("memepp::variant concurrent copy — buffer payload", "[thread_safety][variant]")
@@ -261,38 +245,14 @@ TEST_CASE("memepp::variant concurrent copy — buffer payload", "[thread_safety]
     memepp::variant source{buf};
     REQUIRE(source.is_type(memepp::meta::typid::buffer));
 
-    constexpr int kThreads = 8;
-    constexpr int kIterations = 100;
-    std::vector<std::thread> threads;
-    std::atomic<int> success_count{0};
-
-    for (int t = 0; t < kThreads; ++t) {
-        threads.emplace_back([&]() {
-            for (int i = 0; i < kIterations; ++i) {
-                // Concurrent copy construction
-                memepp::variant copy1{source};
-                REQUIRE(copy1.is_type(memepp::meta::typid::buffer));
-                REQUIRE(copy1.get_or<memepp::buffer>() == source.get_or<memepp::buffer>());
-
-                // Concurrent copy assignment
-                memepp::variant copy2;
-                copy2 = source;
-                REQUIRE(copy2.is_type(memepp::meta::typid::buffer));
-                REQUIRE(copy2.get_or<memepp::buffer>() == source.get_or<memepp::buffer>());
-
-                success_count++;
-            }
-        });
-    }
-
-    for (auto& t : threads) {
-        t.join();
-    }
+    check_concurrent_copies(source, [&](const memepp::variant& copy) {
+        return copy.is_type(memepp::meta::typid::buffer) &&
+               copy.get_or<memepp::buffer>() == buf;
+    });
 
     // Verify source is still valid
     REQUIRE(source.is_type(memepp::meta::typid::buffer));
     REQUIRE(source.get_or<memepp::buffer>().size() == sizeof(data));
-    REQUIRE(success_count == kThreads * kIterations);
 }
 
 // ============================================================================
@@ -311,46 +271,17 @@ TEST_CASE("memepp::varts concurrent copy", "[thread_safety][varts]")
     REQUIRE(source.userdata() == 42);
     REQUIRE(source.var().is_type(memepp::meta::typid::string));
 
-    constexpr int kThreads = 8;
-    constexpr int kIterations = 100;
-    std::vector<std::thread> threads;
-    std::atomic<int> success_count{0};
-
-    for (int t = 0; t < kThreads; ++t) {
-        threads.emplace_back([&]() {
-            for (int i = 0; i < kIterations; ++i) {
-                // Concurrent copy construction
-                memepp::varts copy1{source};
-                REQUIRE(copy1.timestamp() == source.timestamp());
-                REQUIRE(copy1.userdata() == source.userdata());
-                REQUIRE(copy1.var().is_type(memepp::meta::typid::string));
-                REQUIRE(copy1.var().get_or<memepp::string>() ==
-                        source.var().get_or<memepp::string>());
-
-                // Concurrent copy assignment
-                memepp::varts copy2;
-                copy2 = source;
-                REQUIRE(copy2.timestamp() == source.timestamp());
-                REQUIRE(copy2.userdata() == source.userdata());
-                REQUIRE(copy2.var().is_type(memepp::meta::typid::string));
-                REQUIRE(copy2.var().get_or<memepp::string>() ==
-                        source.var().get_or<memepp::string>());
-
-                success_count++;
-            }
-        });
-    }
-
-    for (auto& t : threads) {
-        t.join();
-    }
+    check_concurrent_copies(source, [&](const memepp::varts& copy) {
+        return copy.timestamp() == source.timestamp() && copy.userdata() == source.userdata() &&
+               copy.var().is_type(memepp::meta::typid::string) &&
+               copy.var().get_or<memepp::string>() == str;
+    });
 
     // Verify source is still valid
     REQUIRE(source.timestamp() == 1700000000LL);
     REQUIRE(source.userdata() == 42);
     REQUIRE(source.var().is_type(memepp::meta::typid::string));
     REQUIRE(source.var().get_or<memepp::string>().size() == static_cast<mmint_t>(kLongPayloadLen));
-    REQUIRE(success_count == kThreads * kIterations);
 }
 
 // ============================================================================

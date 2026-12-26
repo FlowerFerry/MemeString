@@ -505,7 +505,16 @@ static mmsimd_conv32_hdlr_t* mmsimd_get_default_conv32_handler()
         .u32_to_i64_fn = mmsimd_default_u32_to_i64,
         .u32_to_u64_fn = mmsimd_default_u32_to_u64,
         .u32_to_f32_fn = mmsimd_default_u32_to_f32,
-        .u32_to_f64_fn = mmsimd_default_u32_to_f64
+        .u32_to_f64_fn = mmsimd_default_u32_to_f64,
+        .f32_to_i8_fn  = mmsimd_default_f32_to_i8,
+        .f32_to_u8_fn  = mmsimd_default_f32_to_u8,
+        .f32_to_i16_fn = mmsimd_default_f32_to_i16,
+        .f32_to_u16_fn = mmsimd_default_f32_to_u16,
+        .f32_to_i32_fn = mmsimd_default_f32_to_i32,
+        .f32_to_u32_fn = mmsimd_default_f32_to_u32,
+        .f32_to_i64_fn = mmsimd_default_f32_to_i64,
+        .f32_to_u64_fn = mmsimd_default_f32_to_u64,
+        .f32_to_f64_fn = mmsimd_default_f32_to_f64
     };
     return &hdlr;
 }
@@ -528,7 +537,16 @@ static mmsimd_conv64_hdlr_t* mmsimd_get_default_conv64_handler()
         .u64_to_i32_fn = mmsimd_default_u64_to_i32,
         .u64_to_u32_fn = mmsimd_default_u64_to_u32,
         .u64_to_f32_fn = mmsimd_default_u64_to_f32,
-        .u64_to_f64_fn = mmsimd_default_u64_to_f64
+        .u64_to_f64_fn = mmsimd_default_u64_to_f64,
+        .f64_to_i8_fn  = mmsimd_default_f64_to_i8,
+        .f64_to_u8_fn  = mmsimd_default_f64_to_u8,
+        .f64_to_i16_fn = mmsimd_default_f64_to_i16,
+        .f64_to_u16_fn = mmsimd_default_f64_to_u16,
+        .f64_to_i32_fn = mmsimd_default_f64_to_i32,
+        .f64_to_u32_fn = mmsimd_default_f64_to_u32,
+        .f64_to_i64_fn = mmsimd_default_f64_to_i64,
+        .f64_to_u64_fn = mmsimd_default_f64_to_u64,
+        .f64_to_f32_fn = mmsimd_default_f64_to_f32
     };
     return &hdlr;
 }

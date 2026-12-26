@@ -26,17 +26,15 @@ and the runtime string cannot drift apart.
 cmake -B build
 cmake --build build
 
-# Library + test executables
-cmake -B build -G Ninja \
-      -DMEMESTRING_UNITTEST_ENABLE=ON \
-      -DMEMESTRING_TEST_ENABLE=ON
-cmake --build build
+# Library and unit tests (CMake 3.20+ and a C++17 compiler)
+cmake -B build-tests -G Ninja -DMEMESTRING_UNITTEST_ENABLE=ON
+cmake --build build-tests
 ```
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `MEMESTRING_UNITTEST_ENABLE` | `OFF` | Builds the five unit-test executables under `unit_test/` |
-| `MEMESTRING_TEST_ENABLE` | `OFF` | Builds `test/mego_statvfs_print` and registers the ctest entries |
+| `MEMESTRING_UNITTEST_ENABLE` | `OFF` | Builds the unit tests and registers them with CTest |
+| `MEMESTRING_TEST_ENABLE` | `OFF` | Builds the `test/mego_statvfs_print` diagnostic program |
 | `MEMESTRING_BENCHMARK_ENABLE` | `OFF` | Builds `test/mmpp_benchmark` |
 | `MEMESTRING_SONAME_SUFFIX_ENABLE` | `ON` | Sets the shared library's `VERSION` property (artifact name / SONAME) |
 | `MEMESTRING_DISABLE_EXCEPTIONS` | `OFF` | Builds `memepp` in the `errc` (no-exception) mode |
@@ -49,26 +47,25 @@ a non-zero `mgec_t` from the C layer is raised through `throw_errc()` as
 and report failure through the returned empty object plus `errc()`.
 
 The first configure needs to fetch **Catch2 v2.13.9** and **minunit**. If
-`deps/Catch2-v2.13.9` and `unit_test/meme_unittest/deps/minunit` are already
+`deps/Catch2-v2.13.9` and `unit_test/meme_atomic_unittest/deps/minunit` are already
 populated, configure offline with `-DFETCHCONTENT_FULLY_DISCONNECTED=ON`.
 
 ## Tests
 
 ```bash
-ctest --test-dir build --output-on-failure
+ctest --test-dir build-tests --output-on-failure
 ```
 
-With both enable switches on, `ctest` runs five entries: `mmpp_unittest`,
-`meme_atomic_unittest`, `meme_simd_unittest`, and the `mmpp_unittest_cxx14/17`
-variants.
+The nine CTest entries cover the C API, atomic operations, SIMD, the C and C++
+utility libraries, and both the C++ wrapper and concurrency suites in C++14
+and C++17. The wrapper suite loads a separate plugin to test DLL imports,
+exports and object lifetimes after unload. The compatibility executable
+`mmpp_unittest` uses the same sources as the C++17 suite and runs only when
+invoked directly.
 
-Two unit-test executables are built but **not** registered with ctest; run them
-directly:
-
-```bash
-./build/unit_test/meme_unittest/meme_unittest
-./build/unit_test/mmpp_thrd_unittest/mmpp_thrd_unittest_cxx17
-```
+For multi-configuration generators, use the same configuration when building
+and testing, e.g. `cmake --build build-tests --config Release` and
+`ctest --test-dir build-tests -C Release --output-on-failure`.
 
 A tree configured without tests still produces a ctest file, but a single
 placeholder named `tests_not_configured` fails and prints the switches to pass —

@@ -3,6 +3,7 @@
 
 #include <minunit.h>
 #include "test_shared.h"
+#include <meme/unsafe/string_view.h>
 
 /* ==================== concat_v2 ==================== */
 
@@ -773,6 +774,70 @@ MU_TEST(test_string_stack_split_insensitive_letter_key)
     mmstrstk_uninit(&s);
 }
 
+MU_TEST(test_view_split_resume_trailing_empty)
+{
+    mmstrstk_t source, parts[2];
+    mmint_t count = 2, pos = 0;
+    init_cstr(&source, "one::two::");
+    const mmbyte_t* bytes = MemeString_byteData(AS_MMSTR_C(&source));
+
+    mu_check(MemeStringViewUnsafeStack_split(&source, "::", -1, MemeFlag_KeepEmptyParts,
+        MemeFlag_AllSensitive, parts, MMSTR__OBJ_SIZE, &count, &pos) == 0);
+    mu_check(count == 2);
+    mu_check(MemeString_byteData(AS_MMSTR_C(&parts[0])) == bytes);
+    mu_check(MemeString_byteSize(AS_MMSTR_C(&parts[0])) == 3);
+    mu_check(MemeString_byteData(AS_MMSTR_C(&parts[1])) == bytes + 5);
+    mu_check(MemeString_byteSize(AS_MMSTR_C(&parts[1])) == 3);
+    mmstrstk_uninit(&parts[0]);
+    mmstrstk_uninit(&parts[1]);
+
+    /* The delimiter filled the last slot, leaving the final empty part pending. */
+    mu_check(pos == 10);
+    mu_check(MemeStringViewUnsafeStack_split(&source, "::", -1, MemeFlag_KeepEmptyParts,
+        MemeFlag_AllSensitive, parts, MMSTR__OBJ_SIZE, &count, &pos) == 0);
+    mu_check(count == 1 && pos == -1);
+    mu_check(MemeString_byteSize(AS_MMSTR_C(&parts[0])) == 0);
+    mmstrstk_uninit(&parts[0]);
+    mmstrstk_uninit(&source);
+}
+
+static int split_at_either_byte(mmbyte_t ch, void* user_data)
+{
+    const mmbyte_t* delimiters = (const mmbyte_t*)user_data;
+    /* The split predicate accepts any nonzero value, including a negative one. */
+    if (ch == delimiters[0]) return 2;
+    if (ch == delimiters[1]) return -1;
+    return 0;
+}
+
+MU_TEST(test_split_by_predicate_resume)
+{
+    mmstrstk_t source, parts[2];
+    mmbyte_t delimiters[] = { ',', '|' };
+    mmint_t count = 0, pos = 0;
+    init_cstr(&source, ",ab||c,d,");
+
+    mu_check(MemeStringStack_splitByCondByteFunc(&source, split_at_either_byte,
+        delimiters, parts, MMSTR__OBJ_SIZE, &count, &pos) == MGEC__INVAL);
+    mu_check(pos == 0);
+    count = 1;
+    mu_check(MemeStringStack_splitByCondByteFunc(&source, split_at_either_byte,
+        delimiters, parts, MMSTR__OBJ_SIZE, &count, &pos) == 0);
+    mu_check(count == 1 && pos == 4);
+    mu_check(strcmp(MemeString_cStr(AS_MMSTR_C(&parts[0])), "ab") == 0);
+    mmstrstk_uninit(&parts[0]);
+
+    count = 2;
+    mu_check(MemeStringStack_splitByCondByteFunc(&source, split_at_either_byte,
+        delimiters, parts, MMSTR__OBJ_SIZE, &count, &pos) == 0);
+    mmstrstk_uninit(&source);
+    mu_check(count == 2 && pos == -1);
+    mu_check(strcmp(MemeString_cStr(AS_MMSTR_C(&parts[0])), "c") == 0);
+    mu_check(strcmp(MemeString_cStr(AS_MMSTR_C(&parts[1])), "d") == 0);
+    mmstrstk_uninit(&parts[0]);
+    mmstrstk_uninit(&parts[1]);
+}
+
 MU_TEST_SUITE(test_meme_string_manip)
 {
     MU_RUN_TEST(test_concat_v2_basic);
@@ -829,6 +894,8 @@ MU_TEST_SUITE(test_meme_string_manip)
     MU_RUN_TEST(test_string_stack_split_insensitive);
     MU_RUN_TEST(test_string_stack_split_insensitive_multi_byte_key);
     MU_RUN_TEST(test_string_stack_split_insensitive_letter_key);
+    MU_RUN_TEST(test_view_split_resume_trailing_empty);
+    MU_RUN_TEST(test_split_by_predicate_resume);
 }
 
 #endif // TEST_MEME_STRING_MANIP_H_INCLUDED

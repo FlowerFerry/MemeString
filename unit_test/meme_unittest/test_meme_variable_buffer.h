@@ -251,6 +251,27 @@ MU_TEST(test_varbuf_split)
         MemeVariableBufferStack_unInit(&out[i], MMSTR__OBJ_SIZE);
 }
 
+MU_TEST(test_varbuf_stack_split_skip_empty)
+{
+    const mmbyte_t data[] = { '|', 'a', 0, 'b', '|', '|', 0xFF, '|' };
+    const mmbyte_t delimiter = '|';
+    mmvbstk_t source, parts[3];
+    mmint_t count = 3, pos = 0;
+    mu_check(MemeVariableBufferStack_initByBytes(&source, MMSTR__OBJ_SIZE, data, sizeof(data)) == 0);
+    mu_check(MemeVariableBufferStack_split(&source, &delimiter, 1, MemeFlag_SkipEmptyParts,
+        parts, MMSTR__OBJ_SIZE, &count, &pos) == 0);
+    mu_check(count == 2 && pos == -1);
+    mu_check(MemeVariableBuffer_size(AS_MMVB_C(&parts[0])) == 3);
+    mu_check(memcmp(MemeVariableBuffer_data(AS_MMVB_C(&parts[0])), data + 1, 3) == 0);
+    mu_check(MemeVariableBuffer_size(AS_MMVB_C(&parts[1])) == 1);
+    mu_check(MemeVariableBuffer_data(AS_MMVB_C(&parts[1]))[0] == 0xFF);
+    MemeVariableBuffer_dataWithNotConst(AS_MMVB(&parts[0]))[0] = 'x';
+    mu_check(memcmp(MemeVariableBuffer_data(AS_MMVB_C(&source)), data, sizeof(data)) == 0);
+    MemeVariableBufferStack_unInit(&parts[0], MMSTR__OBJ_SIZE);
+    MemeVariableBufferStack_unInit(&parts[1], MMSTR__OBJ_SIZE);
+    MemeVariableBufferStack_unInit(&source, MMSTR__OBJ_SIZE);
+}
+
 MU_TEST(test_varbuf_storage_type)
 {
     mmvbstk_t vb;
@@ -480,6 +501,7 @@ MU_TEST_SUITE(test_meme_variable_buffer)
     MU_RUN_TEST(test_varbuf_release_to_string);
     MU_RUN_TEST(test_varbuf_release_to_string_trims_trailing_zeros);
     MU_RUN_TEST(test_varbuf_split);
+    MU_RUN_TEST(test_varbuf_stack_split_skip_empty);
     MU_RUN_TEST(test_varbuf_storage_type);
     MU_RUN_TEST(test_varbuf_at);
     MU_RUN_TEST(test_varbuf_data_not_const);

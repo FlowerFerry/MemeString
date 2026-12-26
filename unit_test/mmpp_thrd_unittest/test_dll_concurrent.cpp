@@ -51,8 +51,6 @@ struct concurrent_result
 {
     std::vector<mmstrstk_t>       exported;
     std::vector<memepp::string>   imported;
-    std::atomic<int>              exports{ 0 };
-    std::atomic<int>              imports{ 0 };
     std::atomic<bool>             mismatched{ false };
 };
 
@@ -72,12 +70,9 @@ TEST_CASE("memepp::string DLL concurrent export/import — large storage", "[dll
     concurrent_result result;
     std::mutex collect_mutex;
 
-    auto worker = [&] {
-        std::mt19937 gen(std::random_device{}());
-        std::uniform_int_distribution<int> coin(0, 1);
-
+    auto worker = [&](int offset) {
         for (int i = 0; i < kIterations; ++i) {
-            if (coin(gen)) {
+            if ((i + offset) % 2 == 0) {
                 // Shared path: refcount only, exported bytes ARE the source bytes.
                 auto stk = memepp::export_into_dll<mmstrstk_t>(shared, MMSTR__OBJ_SIZE);
                 if (MemeString_byteData(memepp::to_pointer(stk)) != original_data)
@@ -85,7 +80,6 @@ TEST_CASE("memepp::string DLL concurrent export/import — large storage", "[dll
 
                 std::lock_guard<std::mutex> lock(collect_mutex);
                 result.exported.push_back(stk);
-                ++result.exports;
             } else {
                 // Deep-copy path: new allocation, identical content.
                 auto imported = memepp::import_from_dll<memepp::string>(
@@ -98,7 +92,6 @@ TEST_CASE("memepp::string DLL concurrent export/import — large storage", "[dll
 
                 std::lock_guard<std::mutex> lock(collect_mutex);
                 result.imported.push_back(std::move(imported));
-                ++result.imports;
             }
         }
     };
@@ -106,15 +99,13 @@ TEST_CASE("memepp::string DLL concurrent export/import — large storage", "[dll
     std::vector<std::thread> threads;
     threads.reserve(kThreads);
     for (int i = 0; i < kThreads; ++i)
-        threads.emplace_back(worker);
+        threads.emplace_back(worker, i);
     for (auto& t : threads)
         t.join();
 
     REQUIRE(result.mismatched == false);
-    REQUIRE(result.exports > 0);
-    REQUIRE(result.imports > 0);
-    REQUIRE(static_cast<int>(result.exported.size()) == result.exports);
-    REQUIRE(static_cast<int>(result.imported.size()) == result.imports);
+    REQUIRE(result.exported.size() == kThreads * kIterations / 2);
+    REQUIRE(result.imported.size() == kThreads * kIterations / 2);
 
     // The source survived simultaneous copies of both kinds.
     REQUIRE(shared.storage_type() == memepp::string_storage_t::large);
@@ -124,7 +115,7 @@ TEST_CASE("memepp::string DLL concurrent export/import — large storage", "[dll
     // Drop the shared references in an arbitrary order; every one of them
     // decrements the same refcount, so order must not matter.
     std::shuffle(result.exported.begin(), result.exported.end(),
-                 std::mt19937{ std::random_device{}() });
+                 std::mt19937{ 12345 });
     for (auto& stk : result.exported)
         mmstrstk_uninit_v0(&stk, MMSTR__OBJ_SIZE);
     result.exported.clear();
@@ -165,12 +156,9 @@ TEST_CASE("memepp::string DLL concurrent export/import — user storage", "[dll]
     concurrent_result result;
     std::mutex collect_mutex;
 
-    auto worker = [&] {
-        std::mt19937 gen(std::random_device{}());
-        std::uniform_int_distribution<int> coin(0, 1);
-
+    auto worker = [&](int offset) {
         for (int i = 0; i < kIterations; ++i) {
-            if (coin(gen)) {
+            if ((i + offset) % 2 == 0) {
                 // Sharing keeps "user" and the same pointer; a copy would
                 // have downgraded it to "large".
                 auto stk = memepp::export_into_dll<mmstrstk_t>(shared, MMSTR__OBJ_SIZE);
@@ -180,7 +168,6 @@ TEST_CASE("memepp::string DLL concurrent export/import — user storage", "[dll]
 
                 std::lock_guard<std::mutex> lock(collect_mutex);
                 result.exported.push_back(stk);
-                ++result.exports;
             } else {
                 // Import always deep-copies, and a user source becomes large.
                 auto imported = memepp::import_from_dll<memepp::string>(
@@ -193,7 +180,6 @@ TEST_CASE("memepp::string DLL concurrent export/import — user storage", "[dll]
 
                 std::lock_guard<std::mutex> lock(collect_mutex);
                 result.imported.push_back(std::move(imported));
-                ++result.imports;
             }
         }
     };
@@ -201,20 +187,20 @@ TEST_CASE("memepp::string DLL concurrent export/import — user storage", "[dll]
     std::vector<std::thread> threads;
     threads.reserve(kThreads);
     for (int i = 0; i < kThreads; ++i)
-        threads.emplace_back(worker);
+        threads.emplace_back(worker, i);
     for (auto& t : threads)
         t.join();
 
     REQUIRE(result.mismatched == false);
-    REQUIRE(result.exports > 0);
-    REQUIRE(result.imports > 0);
+    REQUIRE(result.exported.size() == kThreads * kIterations / 2);
+    REQUIRE(result.imported.size() == kThreads * kIterations / 2);
 
     REQUIRE(shared.storage_type() == memepp::string_storage_t::user);
     REQUIRE(shared.data() == original_data);
     REQUIRE(std::memcmp(shared.data(), original_data, original_size) == 0);
 
     std::shuffle(result.exported.begin(), result.exported.end(),
-                 std::mt19937{ std::random_device{}() });
+                 std::mt19937{ 12345 });
     for (auto& stk : result.exported)
         mmstrstk_uninit_v0(&stk, MMSTR__OBJ_SIZE);
     result.exported.clear();

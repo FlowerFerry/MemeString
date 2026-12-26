@@ -1,6 +1,7 @@
 #include <catch2/catch.hpp>
 #include <megopp/thrd/numeric_id.h>
 
+#include <atomic>
 #include <thread>
 #include <vector>
 
@@ -33,12 +34,19 @@ TEST_CASE("numeric_id - two concurrent threads have different ids", "[numeric_id
 TEST_CASE("numeric_id - four threads all have unique ids", "[numeric_id]")
 {
     constexpr int N = 4;
+    std::atomic<int> ready{0};
     std::vector<size_t> ids(N, 0);
 
     std::vector<std::thread> threads;
     threads.reserve(N);
     for (int i = 0; i < N; ++i) {
-        threads.emplace_back([&ids, i] { ids[i] = numeric_id(); });
+        threads.emplace_back([&, i] {
+            ids[i] = numeric_id();
+            // Thread ids can be reused once a thread exits.
+            ++ready;
+            while (ready.load() != N)
+                std::this_thread::yield();
+        });
     }
     for (auto& t : threads)
         t.join();

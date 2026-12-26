@@ -79,6 +79,57 @@ MU_TEST(test_variant_init_by_char)
     mmvarstk_uninit(&v, MMVAR__OBJ_SIZE);
 }
 
+MU_TEST(test_variant_wchar_type_and_mismatched_getter)
+{
+    mmvarstk_t v;
+    wchar_t wide = 0;
+    char narrow = 'x';
+    mu_check(MemeVariantStack_initByWChar(&v, MMVAR__OBJ_SIZE, 0x4E2D) == 0);
+    mu_check(MemeVariantStack_isWChar(&v, MMVAR__OBJ_SIZE));
+    mu_check(!MemeVariantStack_isChar(&v, MMVAR__OBJ_SIZE));
+    mu_check(!MemeVariantStack_isUser(&v, MMVAR__OBJ_SIZE));
+    mu_check(MemeVariantStack_getChar(&v, MMVAR__OBJ_SIZE, &narrow) == MGEC__INVAL);
+    mu_check(narrow == 'x');
+    mu_check(MemeVariantStack_getWChar(&v, MMVAR__OBJ_SIZE, &wide) == 0);
+    mu_check(wide == 0x4E2D);
+    mmvarstk_uninit(&v, MMVAR__OBJ_SIZE);
+}
+
+MU_TEST(test_variant_buffer_dump_and_type_change)
+{
+    const mmbyte_t data[] = { 0xFF, 0, 0xAB };
+    mmbufstk_t src, extracted;
+    mmvbstk_t mutable_data;
+    mmvarstk_t v, dump;
+    mu_check(mmbufstk_init_by_bytes(&src, MMBUF__OBJ_SIZE, data, sizeof(data)) == 0);
+    mu_check(MemeVariantStack_initByBuffer(&v, MMVAR__OBJ_SIZE, AS_MMBUF_C(&src)) == 0);
+    mu_check(MemeVariantStack_isBuffer(&v, MMVAR__OBJ_SIZE));
+    mu_check(!MemeVariantStack_isVariableBuffer(&v, MMVAR__OBJ_SIZE));
+    mu_check(MemeVariantStack_initByDump(&dump, MMVAR__OBJ_SIZE, AS_MMVAR_C(&v)) == 0);
+    mu_check(MemeVariantStack_getBuffer(&dump, MMVAR__OBJ_SIZE, &extracted, 0) == 0);
+    mu_check(mmbuf_data(AS_MMBUF_C(&src)) != mmbuf_data(AS_MMBUF_C(&extracted)));
+    mmbufstk_uninit(&src, MMBUF__OBJ_SIZE);
+    mmvarstk_uninit(&dump, MMVAR__OBJ_SIZE);
+
+    mu_check(MemeVariableBufferStack_initByBytes(&mutable_data, MMSTR__OBJ_SIZE,
+        data, sizeof(data)) == 0);
+    mu_check(MemeVariantStack_setVariableBuffer(&v, MMVAR__OBJ_SIZE, AS_MMVB_C(&mutable_data)) == 0);
+    mu_check(MemeVariantStack_isVariableBuffer(&v, MMVAR__OBJ_SIZE));
+    mu_check(!MemeVariantStack_isBuffer(&v, MMVAR__OBJ_SIZE));
+    mu_check(MemeVariantStack_getBuffer(&v, MMVAR__OBJ_SIZE, &extracted, 1) == MGEC__INVAL);
+    mu_check(mmbuf_size(AS_MMBUF_C(&extracted)) == sizeof(data));
+    mu_check(memcmp(mmbuf_data(AS_MMBUF_C(&extracted)), data, sizeof(data)) == 0);
+    mmbufstk_uninit(&extracted, MMBUF__OBJ_SIZE);
+
+    /* A mutable buffer is copied into the variant, even when reused for output. */
+    MemeVariableBuffer_dataWithNotConst(AS_MMVB(&mutable_data))[0] = 0x42;
+    mu_check(MemeVariantStack_getVariableBuffer(&v, MMVAR__OBJ_SIZE, &mutable_data, 1) == 0);
+    mmvarstk_uninit(&v, MMVAR__OBJ_SIZE);
+    mu_check(MemeVariableBuffer_size(AS_MMVB_C(&mutable_data)) == sizeof(data));
+    mu_check(memcmp(MemeVariableBuffer_data(AS_MMVB_C(&mutable_data)), data, sizeof(data)) == 0);
+    MemeVariableBufferStack_unInit(&mutable_data, MMSTR__OBJ_SIZE);
+}
+
 MU_TEST(test_variant_init_by_string)
 {
     mmvarstk_t v;
@@ -310,6 +361,8 @@ MU_TEST_SUITE(test_meme_variant)
     MU_RUN_TEST(test_variant_init_by_double);
     MU_RUN_TEST(test_variant_init_by_byte);
     MU_RUN_TEST(test_variant_init_by_char);
+    MU_RUN_TEST(test_variant_wchar_type_and_mismatched_getter);
+    MU_RUN_TEST(test_variant_buffer_dump_and_type_change);
     MU_RUN_TEST(test_variant_init_by_string);
     MU_RUN_TEST(test_variant_init_by_rune);
     MU_RUN_TEST(test_variant_init_by_other);

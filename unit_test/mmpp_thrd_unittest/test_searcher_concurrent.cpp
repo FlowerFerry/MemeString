@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -18,20 +19,11 @@
 //     if (call_count >= 4) density = ...;
 //
 // Those are plain (non-atomic) read-modify-writes, so two threads calling
-// find() on the SAME searcher race on them.  The match position itself is
-// still computed correctly -- the search path only reads the needle and the
-// prebuilt tables.
+// find() on the SAME searcher must serialize access to those counters.
 //
 // searcher_flag_t::disable_density turns the bookkeeping off, after which
 // find() writes nothing to the object and concurrent use is safe.
 // ============================================================================
-
-namespace {
-
-// The search results are always compared against an expected value inside the
-// worker loops, so the compiler cannot elide the calls.
-
-} // namespace
 
 TEST_CASE("memepp::searcher: concurrent find with disable_density",
           "[searcher][thread]")
@@ -113,12 +105,10 @@ TEST_CASE("memepp::searcher: concurrent find on the Boyer-Moore path",
     REQUIRE(bad.load() == 0);
 }
 
-TEST_CASE("memepp::searcher: concurrent find without the flag counts racy",
+TEST_CASE("memepp::searcher: synchronized find updates shared density",
           "[searcher][thread]")
 {
-    // Documents the default behaviour: find() is still correct, but the
-    // density counters are shared mutable state, so this test only asserts
-    // the match positions -- never the counter values.
+    std::mutex guard;
     memepp::searcher s("needle");
     REQUIRE(s.valid());
     REQUIRE(s.flags() == memepp::searcher_flag_t::none);
@@ -132,15 +122,18 @@ TEST_CASE("memepp::searcher: concurrent find without the flag counts racy",
     for (int t = 0; t < kThreads; ++t)
     {
         workers.emplace_back([&]() {
-            for (int i = 0; i < kIters; ++i)
+            for (int i = 0; i < kIters; ++i) {
+                std::lock_guard<std::mutex> lock(guard);
                 if (s.find(reinterpret_cast<const MemeByte_t*>(hay.data()),
                            static_cast<mmint_t>(hay.size())) != 5)
                     ++bad;
+            }
         });
     }
     for (auto& w : workers) w.join();
 
     REQUIRE(bad.load() == 0);
+    REQUIRE(s.density() == memepp::search_density_t::frequent);
 }
 
 TEST_CASE("memepp::searcher: copied searcher is independent across threads",

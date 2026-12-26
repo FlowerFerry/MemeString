@@ -12,6 +12,9 @@
  */
 
 #include <meme/string.h>
+#include <meme/buffer.h>
+#include <meme/variant.h>
+#include <meme/varts_fwd.h>
 
 #include <stddef.h>
 #include <stdlib.h>
@@ -113,6 +116,27 @@ MMPP_PLUGIN_EXPORT int plugin_make_user_string(mmstrstk_t* _out, mmint_t _struct
         return -1;
     }
     return 0;
+}
+
+MMPP_PLUGIN_EXPORT int plugin_make_binary_buffer(mmbufstk_t* out, mmint_t size)
+{
+    const mmbyte_t bytes[] = { 0, 0xFF, 'A', 0, 0x80 };
+    return MemeBufferStack_initByBytes(out, size, bytes, sizeof(bytes));
+}
+
+/* The nested string has callbacks in this module. They must all be released
+ * before unloading it, even when importing the outer timestamped value. */
+MMPP_PLUGIN_EXPORT int plugin_make_user_varts(mmvtsstk_t* out, mmint_t size)
+{
+    mmstrstk_t text;
+    int rc;
+    if (size != MMVTS__OBJ_SIZE || plugin_make_user_string(&text, MMSTR__OBJ_SIZE))
+        return -1;
+    out->ts = 1700000000123LL;
+    out->userdata = 0xF9;
+    rc = MemeVariantStack_initByString(&out->var, MMVAR__OBJ_SIZE, (mmstr_cptr_t)&text);
+    MemeStringStack_unInit(&text, MMSTR__OBJ_SIZE);
+    return rc;
 }
 
 /* Accepts a host-produced string, deep-copies it into the plugin, and reports

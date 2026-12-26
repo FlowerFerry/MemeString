@@ -16,8 +16,7 @@
 #elif MG_LANG__C23_AVAIL
 #  define MEGO__THREAD_LOCAL thread_local
 #elif MG_LANG__C11_AVAIL
-#  include <threads.h>
-#  define MEGO__THREAD_LOCAL thread_local
+#  define MEGO__THREAD_LOCAL _Thread_local
 #elif (MG_COMP__GCC_AVAIL || MG_COMP__CLANG_AVAIL)
 #  define MEGO__THREAD_LOCAL __thread
 #endif

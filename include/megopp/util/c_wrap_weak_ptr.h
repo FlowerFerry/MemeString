@@ -2,6 +2,7 @@
 #ifndef MEGOPP_UTIL_C_WRAP_WEAK_PTR_H_INCLUDED
 #define MEGOPP_UTIL_C_WRAP_WEAK_PTR_H_INCLUDED
 
+#include <cstring>
 #include <memory>
 #include <mego/predef/symbol/likely.h>
 
@@ -67,7 +68,7 @@ struct c_wrap_weak_ptr
     static inline _CStruct null_struct() noexcept
     {
         _CStruct st{};
-        memset(&st, 0, sizeof(st));
+        std::memset(&st, 0, sizeof(st));
         return st;
     }
 

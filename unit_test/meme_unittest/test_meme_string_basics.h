@@ -560,6 +560,7 @@ MU_TEST_SUITE(test_meme_string_basics)
     MU_RUN_TEST(test_string_is_only_ascii_embedded_nul);
     MU_RUN_TEST(test_string_is_only_ascii_large_storage);
     MU_RUN_TEST(test_string_front_back);
+    MU_RUN_TEST(test_string_is_equal);
     MU_RUN_TEST(test_string_is_equal_other);
     MU_RUN_TEST(test_string_compare);
     MU_RUN_TEST(test_string_compare_by_utf8);

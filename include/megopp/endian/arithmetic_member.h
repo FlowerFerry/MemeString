@@ -238,35 +238,35 @@ namespace endian {
             return *this;
         }
         
-        template<typename = typename std::enable_if<!std::is_floating_point<type>::value>::type>
+        template<typename _Value = type, std::enable_if_t<!std::is_floating_point_v<_Value>, int> = 0>
         inline arithmetic_member& operator&=(const type& _value) noexcept
         {
             set_value(get_value() & _value);
             return *this;
         }
 
-        template<typename = typename std::enable_if<!std::is_floating_point<type>::value>::type>
+        template<typename _Value = type, std::enable_if_t<!std::is_floating_point_v<_Value>, int> = 0>
         inline arithmetic_member& operator|=(const type& _value) noexcept
         {
             set_value(get_value() | _value);
             return *this;
         }
 
-        template<typename = typename std::enable_if<!std::is_floating_point<type>::value>::type>
+        template<typename _Value = type, std::enable_if_t<!std::is_floating_point_v<_Value>, int> = 0>
         inline arithmetic_member& operator^=(const type& _value) noexcept
         {
             set_value(get_value() ^ _value);
             return *this;
         }
 
-        template<typename = typename std::enable_if<!std::is_floating_point<type>::value>::type>
+        template<typename _Value = type, std::enable_if_t<!std::is_floating_point_v<_Value>, int> = 0>
         inline arithmetic_member& operator<<=(const type& _value) noexcept
         {
             set_value(get_value() << _value);
             return *this;
         }
 
-        template<typename = typename std::enable_if<!std::is_floating_point<type>::value>::type>
+        template<typename _Value = type, std::enable_if_t<!std::is_floating_point_v<_Value>, int> = 0>
         inline arithmetic_member& operator>>=(const type& _value) noexcept
         {
             set_value(get_value() >> _value);
@@ -330,13 +330,13 @@ namespace endian {
             return fmod(_value, std::is_floating_point<type>());
         }
 
-        template<typename = typename std::enable_if<!std::is_floating_point<type>::value>::type>
+        template<typename _Value = type, std::enable_if_t<!std::is_floating_point_v<_Value>, int> = 0>
         inline type operator&(const type& _value) const noexcept
         {
             return get_value() & _value;
         }
 
-        template<typename = typename std::enable_if<!std::is_floating_point<type>::value>::type>
+        template<typename _Value = type, std::enable_if_t<!std::is_floating_point_v<_Value>, int> = 0>
         inline type operator|(const type& _value) const noexcept
         {
             return get_value() | _value;

@@ -909,7 +909,9 @@ MU_TEST_SUITE(test_mgu_utoa_and_itoa)
 #include "test_math.h"
 #include "test_thrd_numeric_id.h"
 #include "test_call_once.h"
+#if MG_OS__WIN_AVAIL || defined(__linux__) || defined(__CYGWIN__) || defined(__sun)
 #include "test_get_exec_path.h"
+#endif
 
 int main(int _argc, char *_argv[])
 {
@@ -926,7 +928,9 @@ int main(int _argc, char *_argv[])
     MU_RUN_SUITE(test_math);
     MU_RUN_SUITE(test_thrd_numeric_id);
     MU_RUN_SUITE(test_call_once);
+#ifdef MEGO_TEST_GET_EXEC_PATH_H_INCLUDED
     MU_RUN_SUITE(test_get_exec_path);
+#endif
     MU_REPORT();
     return MU_EXIT_CODE;
 }

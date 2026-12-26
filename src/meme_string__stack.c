@@ -3069,7 +3069,8 @@ MEME_STDCALL MemeStringStack_split(
 	}
 
 	*_out_count = output_index;
-	if (last_index < MemeStringImpl_byteSize(str))
+	/* A final delimiter can fill the batch before its empty tail is emitted. */
+	if (last_index < MemeStringImpl_byteSize(str) || _behavior == MemeFlag_KeepEmptyParts)
 	{
 		if (_search_index)
 			*_search_index = last_index;
@@ -3099,21 +3100,24 @@ MemeStringStack_splitByCondByteFunc(
 	assert(_out != NULL && "MemeStringStack_splitByCondByteFunc");
 	assert(_out_count != NULL && "MemeStringStack_splitByCondByteFunc");
 
-	if (*_out_count < 1)
+	if (*_out_count < 1 || last_index < 0)
 		return (MGEC__INVAL);
 
+	const mmbyte_t* bytes = MemeStringImpl_byteData(str);
+	const mmint_t size = MemeStringImpl_byteSize(str);
 	while (output_index < *_out_count)
 	{
 		output_item = (mmstrstk_t*)((uint8_t*)_out + output_index * _obj_size);
-		curr_index =
-			MemeString_indexByCondByteFunc(
-				str, last_index, _cond_func, _user_data);
-		if (curr_index < 0) {
-			if (last_index < MemeStringImpl_byteSize(str))
+		/* Split uses a predicate. Unlike indexByCondByteFunc, every
+		 * nonzero result marks a delimiter. */
+		curr_index = last_index;
+		while (curr_index < size && !_cond_func(bytes[curr_index], _user_data))
+			++curr_index;
+		if (curr_index >= size) {
+			if (last_index < size)
 			{
 				MemeStringStack_initByU8bytes(
-					output_item, _obj_size, MemeStringImpl_byteData(str) + last_index,
-					MemeStringImpl_byteSize(str) - last_index);
+					output_item, _obj_size, bytes + last_index, size - last_index);
 				*_out_count = output_index + 1;
 			}
 			else {
@@ -3131,8 +3135,7 @@ MemeStringStack_splitByCondByteFunc(
 		}
 
 		result = MemeStringStack_initByU8bytes(
-			output_item, _obj_size, 
-			MemeStringImpl_byteData(str) + last_index, curr_index - last_index);
+			output_item, _obj_size, bytes + last_index, curr_index - last_index);
 		if (result != 0) {
 			for (mmint_t i = 0; i < output_index; ++i)
 				MemeStringStack_unInit(_out + i, _obj_size);
@@ -3143,7 +3146,7 @@ MemeStringStack_splitByCondByteFunc(
 	}
 
 	*_out_count = output_index;
-	if (last_index < MemeStringImpl_byteSize(str))
+	if (last_index < size)
 	{
 		if (_search_index)
 			*_search_index = last_index;
@@ -3324,7 +3327,8 @@ MEME_STDCALL MemeStringViewUnsafeStack_split(
 	}
 
 	*_out_count = output_index;
-	if (last_index < MemeStringImpl_byteSize(str))
+	/* Match the resume semantics of MemeStringStack_split. */
+	if (last_index < MemeStringImpl_byteSize(str) || _behavior == MemeFlag_KeepEmptyParts)
 	{
 		if (_search_index)
 			*_search_index = last_index;

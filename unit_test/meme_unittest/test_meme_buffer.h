@@ -3,6 +3,7 @@
 
 #include <minunit.h>
 #include "test_shared.h"
+#include <meme/unsafe/buffer_view.h>
 
 /* Rules: mmbufstk_* functions take mmbufstk_t* (no cast);
           mmbuf_* functions take mmbuf_cptr_t/mm buf_ptr_t (need AS_MMBUF_C/AS_MMBUF). */
@@ -193,6 +194,58 @@ MU_TEST(test_buffer_split)
         mmbufstk_uninit(&out[i], MMBUF__OBJ_SIZE);
 }
 
+MU_TEST(test_buffer_stack_split_at_nul_in_batches)
+{
+    const mmbyte_t data[] = { 0xFF, 0, 'b', 0 };
+    const mmbyte_t key = 0;
+    mmbufstk_t b, parts[2];
+    mmint_t count = 2, pos = 0;
+    mu_check(mmbufstk_init_by_bytes(&b, MMBUF__OBJ_SIZE, data, sizeof(data)) == 0);
+    mu_check(MemeBufferStack_split(&b, &key, 1, MemeFlag_KeepEmptyParts,
+        parts, MMBUF__OBJ_SIZE, &count, &pos) == 0);
+    mu_check(count == 2);
+    mu_check(mmbuf_size(AS_MMBUF_C(&parts[0])) == 1);
+    mu_check(mmbuf_data(AS_MMBUF_C(&parts[0]))[0] == 0xFF);
+    mu_check(mmbuf_size(AS_MMBUF_C(&parts[1])) == 1);
+    mu_check(mmbuf_data(AS_MMBUF_C(&parts[1]))[0] == 'b');
+    mmbufstk_uninit(&parts[0], MMBUF__OBJ_SIZE);
+    mmbufstk_uninit(&parts[1], MMBUF__OBJ_SIZE);
+
+    mu_check(pos == 4);
+    mu_check(MemeBufferStack_split(&b, &key, 1, MemeFlag_KeepEmptyParts,
+        parts, MMBUF__OBJ_SIZE, &count, &pos) == 0);
+    mu_check(count == 1 && pos == -1);
+    mu_check(mmbuf_size(AS_MMBUF_C(&parts[0])) == 0);
+    mmbufstk_uninit(&parts[0], MMBUF__OBJ_SIZE);
+    mmbufstk_uninit(&b, MMBUF__OBJ_SIZE);
+}
+
+MU_TEST(test_buffer_view_borrow_then_share)
+{
+    const mmbyte_t data[] = { 'a', 0, 0xFF };
+    mmvbstk_t mutable_source;
+    mmbufstk_t view, shared_source;
+    mu_check(MemeVariableBufferStack_initByBytes(&mutable_source, MMSTR__OBJ_SIZE,
+        data, sizeof(data)) == 0);
+    mu_check(MemeBufferViewUnsafeStack_initByVariableBuffer(&view, MMBUF__OBJ_SIZE,
+        &mutable_source) == 0);
+    mu_check(mmbuf_strg_type(AS_MMBUF_C(&view)) == MemeBuffer_UnsafeStorageType_view);
+    mmbyte_t* bytes = MemeVariableBuffer_dataWithNotConst(AS_MMVB(&mutable_source));
+    mu_check(mmbuf_data(AS_MMBUF_C(&view)) == bytes);
+    bytes[0] = 'z';
+    mu_check(mmbuf_data(AS_MMBUF_C(&view))[0] == 'z');
+
+    mu_check(mmbufstk_init_by_bytes(&shared_source, MMBUF__OBJ_SIZE, data, sizeof(data)) == 0);
+    mu_check(MemeBufferViewUnsafeStack_assignByOther(&view, MMBUF__OBJ_SIZE, &shared_source) == 0);
+    mu_check(mmbuf_is_shared_strg_type(AS_MMBUF_C(&view)));
+    mu_check(mmbuf_data(AS_MMBUF_C(&view)) == mmbuf_data(AS_MMBUF_C(&shared_source)));
+    MemeVariableBufferStack_unInit(&mutable_source, MMSTR__OBJ_SIZE);
+    mmbufstk_uninit(&shared_source, MMBUF__OBJ_SIZE);
+    mu_check(mmbuf_size(AS_MMBUF_C(&view)) == sizeof(data));
+    mu_check(memcmp(mmbuf_data(AS_MMBUF_C(&view)), data, sizeof(data)) == 0);
+    mmbufstk_uninit(&view, MMBUF__OBJ_SIZE);
+}
+
 MU_TEST_SUITE(test_meme_buffer)
 {
     MU_RUN_TEST(test_buffer_init_empty);
@@ -211,6 +264,8 @@ MU_TEST_SUITE(test_meme_buffer)
     MU_RUN_TEST(test_buffer_index_of_other);
     MU_RUN_TEST(test_buffer_starts_end_match);
     MU_RUN_TEST(test_buffer_split);
+    MU_RUN_TEST(test_buffer_stack_split_at_nul_in_batches);
+    MU_RUN_TEST(test_buffer_view_borrow_then_share);
 }
 
 #endif // TEST_MEME_BUFFER_H_INCLUDED

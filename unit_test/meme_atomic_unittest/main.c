@@ -237,8 +237,9 @@ MU_TEST(ctest_mt_int_ovf_add)
     mgthrd_join(thrd7, NULL);
     mgthrd_join(thrd8, NULL);
     
-    mu_assert(mmconc_atomic_i64_load(&atmc64) == (int64_t)(8 * ctest_mt_i64_ovf_add_cb1_once_value),
-        "Error: mmconc_atomic_i64_load(&atmc) != (int64_t)(8 * ctest_mt_i64_ovf_add_cb1_once_value)");
+    /* Compute the expected wraparound without signed overflow in the test. */
+    mu_check((uint64_t)mmconc_atomic_i64_load(&atmc64) ==
+        UINT64_C(8) * (uint64_t)ctest_mt_i64_ovf_add_cb1_once_value);
     
 }
 
@@ -299,16 +300,84 @@ MU_TEST(ctest_mt_uint_ovf_add)
         "Error: mmconc_atomic_u16_load(&atmc) != 0x900");
 }
 
-//#ifdef __cplusplus
-//extern "C" {
-//#endif
-//    void ctest_multithrd_add();
-//#ifdef __cplusplus
-//}
-//#endif
+/* Use a mismatched expected value for weak CAS so spurious failures cannot
+   make the test flaky. Each fetch checks the preceding operation's result. */
+#define DEFINE_ATOMIC_TEST(tag, type, boundary) \
+MU_TEST(test_atomic_##tag) \
+{ \
+    mmconc_atomic_##type obj = mmconc_atomic_##tag##_get_init(7); \
+    type expected = 0; \
+    const int lock_free = mmconc_atomic_##tag##_is_lock_free(&obj); \
+    mu_check(lock_free == 0 || lock_free == 1); \
+    mu_check(mmconc_atomic_##tag##_load(&obj) == 7); \
+    mmconc_atomic_##tag##_store_explicit(&obj, 9, mmconc_memory_order_release); \
+    mu_check(mmconc_atomic_##tag##_load_explicit(&obj, mmconc_memory_order_acquire) == 9); \
+    mu_check(mmconc_atomic_##tag##_exchange(&obj, boundary) == 9); \
+    mu_check(!mmconc_atomic_##tag##_compare_exchange_strong(&obj, &expected, 1)); \
+    mu_check(expected == boundary && mmconc_atomic_##tag##_load(&obj) == boundary); \
+    mu_check(mmconc_atomic_##tag##_compare_exchange_strong_explicit(&obj, &expected, \
+        0x12, mmconc_memory_order_acq_rel, mmconc_memory_order_acquire)); \
+    mu_check(expected == boundary && mmconc_atomic_##tag##_load(&obj) == 0x12); \
+    mu_check(!mmconc_atomic_##tag##_compare_exchange_weak(&obj, &expected, 1)); \
+    mu_check(expected == 0x12 && mmconc_atomic_##tag##_load(&obj) == 0x12); \
+    mu_check(mmconc_atomic_##tag##_fetch_add(&obj, 3) == 0x12); \
+    mu_check(mmconc_atomic_##tag##_fetch_sub(&obj, 5) == 0x15); \
+    mu_check(mmconc_atomic_##tag##_fetch_or(&obj, 0x03) == 0x10); \
+    mu_check(mmconc_atomic_##tag##_fetch_xor(&obj, 0x16) == 0x13); \
+    mu_check(mmconc_atomic_##tag##_fetch_and(&obj, 0x03) == 0x05); \
+    mu_check(mmconc_atomic_##tag##_load(&obj) == 0x01); \
+}
 
+DEFINE_ATOMIC_TEST(i8,  int8_t,   INT8_MIN)
+DEFINE_ATOMIC_TEST(u8,  uint8_t,  UINT8_MAX)
+DEFINE_ATOMIC_TEST(i16, int16_t,  INT16_MIN)
+DEFINE_ATOMIC_TEST(u16, uint16_t, UINT16_MAX)
+DEFINE_ATOMIC_TEST(i32, int32_t,  INT32_MIN)
+DEFINE_ATOMIC_TEST(u32, uint32_t, UINT32_MAX)
+DEFINE_ATOMIC_TEST(i64, int64_t,  INT64_MIN)
+DEFINE_ATOMIC_TEST(u64, uint64_t, UINT64_MAX)
+#undef DEFINE_ATOMIC_TEST
+
+MU_TEST(test_atomic_bool)
+{
+    mmconc_atomic_bool_t obj = mmconc_atomic_bl_get_init(1);
+    int expected = 1;
+    const int lock_free = mmconc_atomic_bl_is_lock_free(&obj);
+    mu_check(lock_free == 0 || lock_free == 1);
+    mu_check(mmconc_atomic_bl_exchange(&obj, 0) == 1);
+    mu_check(!mmconc_atomic_bl_compare_exchange_strong(&obj, &expected, 1));
+    mu_check(expected == 0 && mmconc_atomic_bl_load(&obj) == 0);
+    mu_check(mmconc_atomic_bl_compare_exchange_strong(&obj, &expected, 1));
+    mu_check(expected == 0 && mmconc_atomic_bl_load(&obj) == 1);
+    mu_check(!mmconc_atomic_bl_compare_exchange_weak(&obj, &expected, 0));
+    mu_check(expected == 1 && mmconc_atomic_bl_load(&obj) == 1);
+    mmconc_atomic_bl_store(&obj, 0);
+    mu_check(mmconc_atomic_bl_load(&obj) == 0);
+}
+
+MU_TEST(test_atomic_flag)
+{
+    mmconc_atomic_flag_t flag = mmconc_atomic_flag_get_init();
+    mu_check(mmconc_atomic_flag_test_and_set(&flag) == 0);
+    mu_check(mmconc_atomic_flag_test_and_set(&flag) == 1);
+    mmconc_atomic_flag_clear_explicit(&flag, mmconc_memory_order_release);
+    mu_check(mmconc_atomic_flag_test_and_set_explicit(&flag, mmconc_memory_order_acquire) == 0);
+    mu_check(mmconc_atomic_flag_test_and_set(&flag) == 1);
+    mmconc_atomic_flag_clear(&flag);
+    mu_check(mmconc_atomic_flag_test_and_set(&flag) == 0);
+}
 
 MU_TEST_SUITE(ctest_suite) {
+    MU_RUN_TEST(test_atomic_i8);
+    MU_RUN_TEST(test_atomic_u8);
+    MU_RUN_TEST(test_atomic_i16);
+    MU_RUN_TEST(test_atomic_u16);
+    MU_RUN_TEST(test_atomic_i32);
+    MU_RUN_TEST(test_atomic_u32);
+    MU_RUN_TEST(test_atomic_i64);
+    MU_RUN_TEST(test_atomic_u64);
+    MU_RUN_TEST(test_atomic_bool);
+    MU_RUN_TEST(test_atomic_flag);
     MU_RUN_TEST(ctest_mt_int_add);
     MU_RUN_TEST(ctest_mt_int_ovf_add);
     MU_RUN_TEST(ctest_mt_uint_ovf_add);

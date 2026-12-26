@@ -1,6 +1,7 @@
 ﻿
 #include <minunit.h>
 #include <meme/simd/simd.h>
+#include <string.h>
 
 MU_TEST(ctest_mmsimd_i8_add_001) 
 {
@@ -149,7 +150,7 @@ MU_TEST(ctest_mmsimd_i16_add_001)
     int16_t c[15] = { 0 };
     int16_t d[15] = { 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30 };
     mmsimd_i16_add(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i16_add_002)
@@ -162,7 +163,7 @@ MU_TEST(ctest_mmsimd_i16_add_002)
     int16_t d[32] = { 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32,
         34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64 };
     mmsimd_i16_add(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i16_add_003)
@@ -185,7 +186,7 @@ MU_TEST(ctest_mmsimd_i16_add_003)
     }
 
     mmsimd_i16_add(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i16_add_004)
@@ -209,7 +210,7 @@ MU_TEST(ctest_mmsimd_i16_add_004)
 
     mmsimd_i16_add(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -220,7 +221,7 @@ MU_TEST(ctest_mmsimd_u16_add_001)
     uint16_t c[15] = { 0 };
     uint16_t d[15] = { 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30 };
     mmsimd_u16_add(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u16_add_002)
@@ -233,7 +234,7 @@ MU_TEST(ctest_mmsimd_u16_add_002)
     uint16_t d[32] = { 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32,
         34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64 };
     mmsimd_u16_add(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u16_add_003)
@@ -256,7 +257,7 @@ MU_TEST(ctest_mmsimd_u16_add_003)
     }
 
     mmsimd_u16_add(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u16_add_004)
@@ -280,7 +281,7 @@ MU_TEST(ctest_mmsimd_u16_add_004)
 
     mmsimd_u16_add(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -291,7 +292,7 @@ MU_TEST(ctest_mmsimd_i32_add_001)
     int32_t c[15] = { 0 };
     int32_t d[15] = { 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30 };
     mmsimd_i32_add(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i32_add_002)
@@ -304,7 +305,7 @@ MU_TEST(ctest_mmsimd_i32_add_002)
     int32_t d[32] = { 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32,
         34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64 };
     mmsimd_i32_add(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i32_add_003)
@@ -327,7 +328,7 @@ MU_TEST(ctest_mmsimd_i32_add_003)
     }
 
     mmsimd_i32_add(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i32_add_004)
@@ -351,7 +352,7 @@ MU_TEST(ctest_mmsimd_i32_add_004)
 
     mmsimd_i32_add(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -362,7 +363,7 @@ MU_TEST(ctest_mmsimd_u32_add_001)
     uint32_t c[15] = { 0 };
     uint32_t d[15] = { 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30 };
     mmsimd_u32_add(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u32_add_002)
@@ -375,7 +376,7 @@ MU_TEST(ctest_mmsimd_u32_add_002)
     uint32_t d[32] = { 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32,
         34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64 };
     mmsimd_u32_add(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u32_add_003)
@@ -398,7 +399,7 @@ MU_TEST(ctest_mmsimd_u32_add_003)
     }
 
     mmsimd_u32_add(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u32_add_004)
@@ -422,7 +423,7 @@ MU_TEST(ctest_mmsimd_u32_add_004)
 
     mmsimd_u32_add(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -433,7 +434,7 @@ MU_TEST(ctest_mmsimd_i64_add_001)
     int64_t c[15] = { 0 };
     int64_t d[15] = { 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30 };
     mmsimd_i64_add(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i64_add_002)
@@ -446,7 +447,7 @@ MU_TEST(ctest_mmsimd_i64_add_002)
     int64_t d[32] = { 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32,
         34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64 };
     mmsimd_i64_add(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i64_add_003)
@@ -469,7 +470,7 @@ MU_TEST(ctest_mmsimd_i64_add_003)
     }
 
     mmsimd_i64_add(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i64_add_004)
@@ -493,7 +494,7 @@ MU_TEST(ctest_mmsimd_i64_add_004)
 
     mmsimd_i64_add(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -504,7 +505,7 @@ MU_TEST(ctest_mmsimd_u64_add_001)
     uint64_t c[15] = { 0 };
     uint64_t d[15] = { 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30 };
     mmsimd_u64_add(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u64_add_002)
@@ -517,7 +518,7 @@ MU_TEST(ctest_mmsimd_u64_add_002)
     uint64_t d[32] = { 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32,
         34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64 };
     mmsimd_u64_add(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u64_add_003)
@@ -540,7 +541,7 @@ MU_TEST(ctest_mmsimd_u64_add_003)
     }
 
     mmsimd_u64_add(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u64_add_004)
@@ -564,7 +565,7 @@ MU_TEST(ctest_mmsimd_u64_add_004)
 
     mmsimd_u64_add(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -715,7 +716,7 @@ MU_TEST(ctest_mmsimd_i16_sub_001)
     int16_t c[15] = { 0 };
     int16_t d[15] = { 0 };
     mmsimd_i16_sub(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i16_sub_002)
@@ -727,7 +728,7 @@ MU_TEST(ctest_mmsimd_i16_sub_002)
     int16_t c[32] = { 0 };
     int16_t d[32] = { 0 };
     mmsimd_i16_sub(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i16_sub_003)
@@ -750,7 +751,7 @@ MU_TEST(ctest_mmsimd_i16_sub_003)
     }
 
     mmsimd_i16_sub(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i16_sub_004)
@@ -774,7 +775,7 @@ MU_TEST(ctest_mmsimd_i16_sub_004)
 
     mmsimd_i16_sub(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -785,7 +786,7 @@ MU_TEST(ctest_mmsimd_u16_sub_001)
     uint16_t c[15] = { 0 };
     uint16_t d[15] = { 0 };
     mmsimd_u16_sub(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u16_sub_002)
@@ -797,7 +798,7 @@ MU_TEST(ctest_mmsimd_u16_sub_002)
     uint16_t c[32] = { 0 };
     uint16_t d[32] = { 0 };
     mmsimd_u16_sub(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u16_sub_003)
@@ -820,7 +821,7 @@ MU_TEST(ctest_mmsimd_u16_sub_003)
     }
 
     mmsimd_u16_sub(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u16_sub_004)
@@ -844,7 +845,7 @@ MU_TEST(ctest_mmsimd_u16_sub_004)
 
     mmsimd_u16_sub(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -855,7 +856,7 @@ MU_TEST(ctest_mmsimd_i32_sub_001)
     int32_t c[15] = { 0 };
     int32_t d[15] = { 0 };
     mmsimd_i32_sub(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i32_sub_002)
@@ -867,7 +868,7 @@ MU_TEST(ctest_mmsimd_i32_sub_002)
     int32_t c[32] = { 0 };
     int32_t d[32] = { 0 };
     mmsimd_i32_sub(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i32_sub_003)
@@ -890,7 +891,7 @@ MU_TEST(ctest_mmsimd_i32_sub_003)
     }
 
     mmsimd_i32_sub(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i32_sub_004)
@@ -914,7 +915,7 @@ MU_TEST(ctest_mmsimd_i32_sub_004)
 
     mmsimd_i32_sub(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -925,7 +926,7 @@ MU_TEST(ctest_mmsimd_u32_sub_001)
     uint32_t c[15] = { 0 };
     uint32_t d[15] = { 0 };
     mmsimd_u32_sub(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u32_sub_002)
@@ -937,7 +938,7 @@ MU_TEST(ctest_mmsimd_u32_sub_002)
     uint32_t c[32] = { 0 };
     uint32_t d[32] = { 0 };
     mmsimd_u32_sub(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u32_sub_003)
@@ -960,7 +961,7 @@ MU_TEST(ctest_mmsimd_u32_sub_003)
     }
 
     mmsimd_u32_sub(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u32_sub_004)
@@ -984,7 +985,7 @@ MU_TEST(ctest_mmsimd_u32_sub_004)
 
     mmsimd_u32_sub(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -995,7 +996,7 @@ MU_TEST(ctest_mmsimd_i64_sub_001)
     int64_t c[15] = { 0 };
     int64_t d[15] = { 0 };
     mmsimd_i64_sub(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i64_sub_002)
@@ -1007,7 +1008,7 @@ MU_TEST(ctest_mmsimd_i64_sub_002)
     int64_t c[32] = { 0 };
     int64_t d[32] = { 0 };
     mmsimd_i64_sub(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i64_sub_003)
@@ -1030,7 +1031,7 @@ MU_TEST(ctest_mmsimd_i64_sub_003)
     }
 
     mmsimd_i64_sub(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i64_sub_004)
@@ -1054,7 +1055,7 @@ MU_TEST(ctest_mmsimd_i64_sub_004)
 
     mmsimd_i64_sub(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -1065,7 +1066,7 @@ MU_TEST(ctest_mmsimd_u64_sub_001)
     uint64_t c[15] = { 0 };
     uint64_t d[15] = { 0 };
     mmsimd_u64_sub(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u64_sub_002)
@@ -1077,7 +1078,7 @@ MU_TEST(ctest_mmsimd_u64_sub_002)
     uint64_t c[32] = { 0 };
     uint64_t d[32] = { 0 };
     mmsimd_u64_sub(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u64_sub_003)
@@ -1100,7 +1101,7 @@ MU_TEST(ctest_mmsimd_u64_sub_003)
     }
 
     mmsimd_u64_sub(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u64_sub_004)
@@ -1124,7 +1125,7 @@ MU_TEST(ctest_mmsimd_u64_sub_004)
 
     mmsimd_u64_sub(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -1281,7 +1282,7 @@ MU_TEST(ctest_mmsimd_i16_mul_001)
     int16_t c[15] = { 0 };
     int16_t d[15] = { 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225 };
     mmsimd_i16_mul(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i16_mul_002)
@@ -1294,7 +1295,7 @@ MU_TEST(ctest_mmsimd_i16_mul_002)
     int16_t d[32] = { 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256,
         289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841, 900, 961, 1024 };
     mmsimd_i16_mul(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i16_mul_003)
@@ -1317,7 +1318,7 @@ MU_TEST(ctest_mmsimd_i16_mul_003)
     }
 
     mmsimd_i16_mul(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i16_mul_004)
@@ -1341,7 +1342,7 @@ MU_TEST(ctest_mmsimd_i16_mul_004)
 
     mmsimd_i16_mul(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -1352,7 +1353,7 @@ MU_TEST(ctest_mmsimd_u16_mul_001)
     uint16_t c[15] = { 0 };
     uint16_t d[15] = { 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225 };
     mmsimd_u16_mul(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u16_mul_002)
@@ -1365,7 +1366,7 @@ MU_TEST(ctest_mmsimd_u16_mul_002)
     uint16_t d[32] = { 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256,
         289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841, 900, 961, 1024 };
     mmsimd_u16_mul(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u16_mul_003)
@@ -1388,7 +1389,7 @@ MU_TEST(ctest_mmsimd_u16_mul_003)
     }
 
     mmsimd_u16_mul(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u16_mul_004)
@@ -1412,7 +1413,7 @@ MU_TEST(ctest_mmsimd_u16_mul_004)
 
     mmsimd_u16_mul(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -1428,7 +1429,7 @@ MU_TEST(ctest_mmsimd_i32_mul_001)
     }
 
     mmsimd_i32_mul(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i32_mul_002)
@@ -1441,7 +1442,7 @@ MU_TEST(ctest_mmsimd_i32_mul_002)
     int32_t d[32] = { 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256,
         289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841, 900, 961, 1024 };
     mmsimd_i32_mul(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i32_mul_003)
@@ -1464,7 +1465,7 @@ MU_TEST(ctest_mmsimd_i32_mul_003)
     }
 
     mmsimd_i32_mul(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i32_mul_004)
@@ -1488,7 +1489,7 @@ MU_TEST(ctest_mmsimd_i32_mul_004)
 
     mmsimd_i32_mul(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -1499,7 +1500,7 @@ MU_TEST(ctest_mmsimd_u32_mul_001)
     uint32_t c[15] = { 0 };
     uint32_t d[15] = { 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225 };
     mmsimd_u32_mul(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u32_mul_002)
@@ -1512,7 +1513,7 @@ MU_TEST(ctest_mmsimd_u32_mul_002)
     uint32_t d[32] = { 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256,
         289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841, 900, 961, 1024 };
     mmsimd_u32_mul(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u32_mul_003)
@@ -1535,7 +1536,7 @@ MU_TEST(ctest_mmsimd_u32_mul_003)
     }
 
     mmsimd_u32_mul(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u32_mul_004)
@@ -1559,7 +1560,7 @@ MU_TEST(ctest_mmsimd_u32_mul_004)
 
     mmsimd_u32_mul(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -1570,7 +1571,7 @@ MU_TEST(ctest_mmsimd_i64_mul_001)
     int64_t c[15] = { 0 };
     int64_t d[15] = { 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225 };
     mmsimd_i64_mul(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i64_mul_002)
@@ -1583,7 +1584,7 @@ MU_TEST(ctest_mmsimd_i64_mul_002)
     int64_t d[32] = { 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256,
         289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841, 900, 961, 1024 };
     mmsimd_i64_mul(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i64_mul_003)
@@ -1606,7 +1607,7 @@ MU_TEST(ctest_mmsimd_i64_mul_003)
     }
 
     mmsimd_i64_mul(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i64_mul_004)
@@ -1630,7 +1631,7 @@ MU_TEST(ctest_mmsimd_i64_mul_004)
 
     mmsimd_i64_mul(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -1641,7 +1642,7 @@ MU_TEST(ctest_mmsimd_u64_mul_001)
     uint64_t c[15] = { 0 };
     uint64_t d[15] = { 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225 };
     mmsimd_u64_mul(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u64_mul_002)
@@ -1654,7 +1655,7 @@ MU_TEST(ctest_mmsimd_u64_mul_002)
     uint64_t d[32] = { 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256,
         289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841, 900, 961, 1024 };
     mmsimd_u64_mul(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u64_mul_003)
@@ -1677,7 +1678,7 @@ MU_TEST(ctest_mmsimd_u64_mul_003)
     }
 
     mmsimd_u64_mul(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u64_mul_004)
@@ -1701,7 +1702,7 @@ MU_TEST(ctest_mmsimd_u64_mul_004)
 
     mmsimd_u64_mul(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -1877,7 +1878,7 @@ MU_TEST(ctest_mmsimd_i16_div_001)
     }
 
     mmsimd_i16_div(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -1895,7 +1896,7 @@ MU_TEST(ctest_mmsimd_i16_div_002)
     }
 
     mmsimd_i16_div(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -1919,7 +1920,7 @@ MU_TEST(ctest_mmsimd_i16_div_003)
     }
 
     mmsimd_i16_div(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i16_div_004)
@@ -1943,7 +1944,7 @@ MU_TEST(ctest_mmsimd_i16_div_004)
 
     mmsimd_i16_div(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -1959,7 +1960,7 @@ MU_TEST(ctest_mmsimd_u16_div_001)
     }
 
     mmsimd_u16_div(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -1977,7 +1978,7 @@ MU_TEST(ctest_mmsimd_u16_div_002)
     }
 
     mmsimd_u16_div(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -2001,7 +2002,7 @@ MU_TEST(ctest_mmsimd_u16_div_003)
     }
 
     mmsimd_u16_div(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u16_div_004)
@@ -2025,7 +2026,7 @@ MU_TEST(ctest_mmsimd_u16_div_004)
 
     mmsimd_u16_div(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -2041,7 +2042,7 @@ MU_TEST(ctest_mmsimd_i32_div_001)
     }
 
     mmsimd_i32_div(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -2059,7 +2060,7 @@ MU_TEST(ctest_mmsimd_i32_div_002)
     }
 
     mmsimd_i32_div(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -2083,7 +2084,7 @@ MU_TEST(ctest_mmsimd_i32_div_003)
     }
 
     mmsimd_i32_div(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i32_div_004)
@@ -2107,7 +2108,7 @@ MU_TEST(ctest_mmsimd_i32_div_004)
 
     mmsimd_i32_div(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -2123,7 +2124,7 @@ MU_TEST(ctest_mmsimd_u32_div_001)
     }
 
     mmsimd_u32_div(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -2141,7 +2142,7 @@ MU_TEST(ctest_mmsimd_u32_div_002)
     }
 
     mmsimd_u32_div(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -2165,7 +2166,7 @@ MU_TEST(ctest_mmsimd_u32_div_003)
     }
 
     mmsimd_u32_div(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u32_div_004)
@@ -2189,7 +2190,7 @@ MU_TEST(ctest_mmsimd_u32_div_004)
 
     mmsimd_u32_div(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -2205,7 +2206,7 @@ MU_TEST(ctest_mmsimd_i64_div_001)
     }
 
     mmsimd_i64_div(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i64_div_002)
@@ -2222,7 +2223,7 @@ MU_TEST(ctest_mmsimd_i64_div_002)
     }
 
     mmsimd_i64_div(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i64_div_003)
@@ -2245,7 +2246,7 @@ MU_TEST(ctest_mmsimd_i64_div_003)
     }
 
     mmsimd_i64_div(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_i64_div_004)
@@ -2269,7 +2270,7 @@ MU_TEST(ctest_mmsimd_i64_div_004)
 
     mmsimd_i64_div(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
 
@@ -2285,7 +2286,7 @@ MU_TEST(ctest_mmsimd_u64_div_001)
     }
 
     mmsimd_u64_div(a, b, c, 15);
-    mu_assert(memcmp(c, d, 15) == 0, "Error: memcmp(c, d, 16) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u64_div_002)
@@ -2302,7 +2303,7 @@ MU_TEST(ctest_mmsimd_u64_div_002)
     }
 
     mmsimd_u64_div(a, b, c, 32);
-    mu_assert(memcmp(c, d, 32) == 0, "Error: memcmp(c, d, 32) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u64_div_003)
@@ -2325,7 +2326,7 @@ MU_TEST(ctest_mmsimd_u64_div_003)
     }
 
     mmsimd_u64_div(a, b, c, 63);
-    mu_assert(memcmp(c, d, 63) == 0, "Error: memcmp(c, d, 63) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 }
 
 MU_TEST(ctest_mmsimd_u64_div_004)
@@ -2349,9 +2350,49 @@ MU_TEST(ctest_mmsimd_u64_div_004)
 
     mmsimd_u64_div(a, b, c, 65);
 
-    mu_assert(memcmp(c, d, 65) == 0, "Error: memcmp(c, d, 65) == 0 failed");
+    mu_check(memcmp(c, d, sizeof(c)) == 0);
 
 }
+
+/* The same right operand, supplied as an array or as a scalar. The last
+   element falls outside the full vectors, and halves are exact in binary. */
+#define CHECK_OPERATION(name, op, symbol) do { \
+    mmsimd_##name##_##op(left, right, vector, 33); \
+    mmsimd_##name##_##op##_scalar(left, 2, scalar, 33); \
+    for (int i = 0; i < 33; ++i) { \
+        mu_assert(vector[i] == (left[i] symbol 2), #name " " #op); \
+        mu_assert(scalar[i] == (left[i] symbol 2), #name " " #op " scalar"); \
+    } \
+} while (0)
+
+#define CHECK_ARITHMETIC(name, type) do { \
+    type left[33], right[33], vector[33] = { 0 }, scalar[33] = { 0 }; \
+    for (int i = 0; i < 33; ++i) { \
+        left[i] = (type)(i + 3); \
+        right[i] = 2; \
+    } \
+    CHECK_OPERATION(name, add, +); \
+    CHECK_OPERATION(name, sub, -); \
+    CHECK_OPERATION(name, mul, *); \
+    CHECK_OPERATION(name, div, /); \
+} while (0)
+
+MU_TEST(test_simd_scalar_and_vector_arithmetic)
+{
+    CHECK_ARITHMETIC(i8, int8_t);
+    CHECK_ARITHMETIC(u8, uint8_t);
+    CHECK_ARITHMETIC(i16, int16_t);
+    CHECK_ARITHMETIC(u16, uint16_t);
+    CHECK_ARITHMETIC(i32, int32_t);
+    CHECK_ARITHMETIC(u32, uint32_t);
+    CHECK_ARITHMETIC(i64, int64_t);
+    CHECK_ARITHMETIC(u64, uint64_t);
+    CHECK_ARITHMETIC(f32, float);
+    CHECK_ARITHMETIC(f64, double);
+}
+
+#undef CHECK_ARITHMETIC
+#undef CHECK_OPERATION
 
 MU_TEST(ctest_mmsimd_i8_to_i16_001)
 {
@@ -2365,6 +2406,85 @@ MU_TEST(ctest_mmsimd_i8_to_i16_001)
     mmsimd_i8_to_i16(a, b, 65);
     for (int i = 0; i < 65; ++i) {
         mu_assert(b[i] == a[i], "Error: b[i] == a[i] failed");
+    }
+}
+
+/* Compare each dispatch entry with a scalar cast. Use values representable
+   even by the narrowest signed destination, and guard both output ends. */
+#define CHECK_CONVERSION(src, dst, type) do { \
+    enum { count = sizeof(src) / sizeof(src[0]) }; \
+    type out[count + 2] = { 0 }; \
+    out[0] = out[count + 1] = 42; \
+    mmsimd_##src##_to_##dst(src, out + 1, count); \
+    mu_assert(out[0] == 42 && out[count + 1] == 42, #src " to " #dst " bounds"); \
+    for (int i = 0; i < count; ++i) \
+        mu_assert(out[i + 1] == (type)src[i], #src " to " #dst " result"); \
+} while (0)
+
+#define CHECK_INTEGER_OUTPUTS(src, bits) \
+    CHECK_CONVERSION(src, i##bits, int##bits##_t); \
+    CHECK_CONVERSION(src, u##bits, uint##bits##_t)
+
+#define CHECK_INTEGER_SOURCE(src, a, b, c) \
+    CHECK_INTEGER_OUTPUTS(src, a); \
+    CHECK_INTEGER_OUTPUTS(src, b); \
+    CHECK_INTEGER_OUTPUTS(src, c); \
+    CHECK_CONVERSION(src, f32, float); \
+    CHECK_CONVERSION(src, f64, double)
+
+MU_TEST(test_simd_integer_conversions)
+{
+    const int8_t   i8[]  = { -128, -1, 0, 127 };
+    const uint8_t  u8[]  = { 0, 127, 128, 255 };
+    const int16_t  i16[] = { -128, -1, 0, 127 };
+    const uint16_t u16[] = { 0, 1, 42, 127 };
+    const int32_t  i32[] = { -128, -1, 0, 127 };
+    const uint32_t u32[] = { 0, 1, 42, 127 };
+    const int64_t  i64[] = { -128, -1, 0, 127 };
+    const uint64_t u64[] = { 0, 1, 42, 127 };
+    CHECK_INTEGER_SOURCE(i8, 16, 32, 64);
+    CHECK_INTEGER_SOURCE(u8, 16, 32, 64);
+    CHECK_INTEGER_SOURCE(i16, 8, 32, 64);
+    CHECK_INTEGER_SOURCE(u16, 8, 32, 64);
+    CHECK_INTEGER_SOURCE(i32, 8, 16, 64);
+    CHECK_INTEGER_SOURCE(u32, 8, 16, 64);
+    CHECK_INTEGER_SOURCE(i64, 8, 16, 32);
+    CHECK_INTEGER_SOURCE(u64, 8, 16, 32);
+}
+
+MU_TEST(test_simd_floating_conversions)
+{
+    const float  f32[] = { 0.0f, 1.75f, 63.5f, 127.25f };
+    const double f64[] = { 0.0, 1.75, 63.5, 127.25 };
+    CHECK_INTEGER_OUTPUTS(f32, 8);
+    CHECK_INTEGER_OUTPUTS(f32, 16);
+    CHECK_INTEGER_OUTPUTS(f32, 32);
+    CHECK_INTEGER_OUTPUTS(f32, 64);
+    CHECK_CONVERSION(f32, f64, double);
+    CHECK_INTEGER_OUTPUTS(f64, 8);
+    CHECK_INTEGER_OUTPUTS(f64, 16);
+    CHECK_INTEGER_OUTPUTS(f64, 32);
+    CHECK_INTEGER_OUTPUTS(f64, 64);
+    CHECK_CONVERSION(f64, f32, float);
+}
+
+#undef CHECK_INTEGER_SOURCE
+#undef CHECK_INTEGER_OUTPUTS
+#undef CHECK_CONVERSION
+
+MU_TEST(test_simd_sign_extension_tails)
+{
+    int8_t in[66];
+    int16_t out[67], expected[67];
+    for (int i = 0; i < 66; ++i)
+        in[i] = (int8_t)((i * 37) % 256 - 128);
+    for (int n = 0; n <= 65; ++n) {
+        memset(out, 0x55, sizeof(out));
+        memset(expected, 0x55, sizeof(expected));
+        for (int i = 1; i <= n; ++i)
+            expected[i] = in[i];
+        mmsimd_i8_to_i16(in + 1, out + 1, n);
+        mu_check(memcmp(out, expected, sizeof(out)) == 0);
     }
 }
 
@@ -2918,6 +3038,49 @@ MU_TEST(ctest_mmsimd_u8_find_dual_val_005)
     mu_assert(mmsimd_u8_find_dual_val(a, -1, 'A', 'a') == -1, "Error: len -1 failed");
 }
 
+MU_TEST(test_simd_dual_position_and_reverse_search)
+{
+    uint8_t buf[70] = { 0 };
+    buf[2] = 0xFE; /* Only the first position matches. */
+    buf[33] = buf[66] = 0xFE;
+    buf[36] = buf[69] = 0x80;
+    mu_check(mmsimd_u8_find_dual_pos(buf, 5, 0xFE, 2, 0x80, 5) == -1);
+    mu_check(mmsimd_u8_find_dual_pos(buf, 36, 0xFE, 2, 0x80, 5) == -1);
+    mu_check(mmsimd_u8_find_dual_pos(buf, 37, 0xFE, 2, 0x80, 5) == 31);
+    mu_check(mmsimd_u8_find_dual_pos(buf, 70, 0x80, 5, 0xFE, 2) == 31);
+    mu_check(mmsimd_u8_rfind_dual_val(buf, 0, 0x80, 0xFE) == -1);
+    mu_check(mmsimd_u8_rfind_dual_val(buf, 70, 'a', 'b') == -1);
+    mu_check(mmsimd_u8_rfind_dual_val(buf, 70, 0xFE, 0x80) == 69);
+    mu_check(mmsimd_u8_rfind_dual_val(buf, 69, 0xFE, 0x80) == 66);
+    mu_check(mmsimd_u8_rfind_dual_val(buf, 70, 0xFE, 0xFE) == 66);
+    buf[36] = 0;
+    mu_check(mmsimd_u8_find_dual_pos(buf, 70, 0xFE, 2, 0x80, 5) == 64);
+}
+
+#define CHECK_RFIND(name, type, key) do { \
+    type buf[65] = { 0 }; \
+    buf[0] = buf[31] = buf[32] = buf[64] = key; \
+    mu_check(mmsimd_##name##_rfind(buf, 0, key) == -1); \
+    mu_check(mmsimd_##name##_rfind(buf, 65, 1) == -1); \
+    mu_check(mmsimd_##name##_rfind(buf, 31, key) == 0); \
+    mu_check(mmsimd_##name##_rfind(buf, 32, key) == 31); \
+    mu_check(mmsimd_##name##_rfind(buf, 64, key) == 32); \
+    mu_check(mmsimd_##name##_rfind(buf, 65, key) == 64); \
+} while (0)
+
+MU_TEST(test_simd_reverse_search)
+{
+    CHECK_RFIND(i8, int8_t, INT8_MIN);
+    CHECK_RFIND(u8, uint8_t, UINT8_MAX);
+    CHECK_RFIND(i16, int16_t, INT16_MIN);
+    CHECK_RFIND(u16, uint16_t, UINT16_MAX);
+    CHECK_RFIND(i32, int32_t, INT32_MIN);
+    CHECK_RFIND(u32, uint32_t, UINT32_MAX);
+    CHECK_RFIND(i64, int64_t, INT64_MIN);
+    CHECK_RFIND(u64, uint64_t, UINT64_MAX);
+}
+#undef CHECK_RFIND
+
 MU_TEST(ctest_mmsimd_i16_find_001)
 {
     int16_t a[65];
@@ -3233,7 +3396,7 @@ MU_TEST(ctest_mmsimd_u64_find_002)
 // 检查数组辅助函数
 #define CHECK_ARRAY(type, expect, result, len) \
     for(size_t i = 0; i < (len); ++i) { \
-        mu_assert_int_eq((expect)[i], (result)[i]); \
+        mu_check((expect)[i] == (result)[i]); \
     }
 
 #define CHECK_ARRAY_FLOAT(expect, result, len) \
@@ -3325,8 +3488,9 @@ MU_TEST(test_f64_clamp_basic_001) {
 
 // 0长度、边界、全等等特殊情况
 MU_TEST(test_clamp_zero_length_001) {
-    int8_t in[1], out[1];
-    mmsimd_i8_clamp(in, -1, 1, out, 0); // 不应崩溃
+    int8_t in[] = { 2 }, out[] = { 42 };
+    mmsimd_i8_clamp(in, -1, 1, out, 0);
+    mu_check(out[0] == 42);
 }
 
 MU_TEST(test_clamp_min_eq_max_001) {
@@ -3414,7 +3578,7 @@ MU_TEST(test_f32_clamp_large_001) {
     float expect[256];
     float min = -5.5f, max = 7.75f;
     for (size_t i = 0; i < 256; ++i) {
-        in[i] = (float)(i - 128) / 10.0f; // -12.8 ~ 12.7
+        in[i] = ((float)i - 128.0f) / 10.0f; // -12.8 ~ 12.7
         if (in[i] < min)
             expect[i] = min;
         else if (in[i] > max)
@@ -3504,7 +3668,7 @@ MU_TEST(test_i64_clamp_large_001) {
     }
     mmsimd_i64_clamp(in, min, max, out, 256);
     for (size_t i = 0; i < 256; ++i) {
-        mu_assert_int_eq(expect[i], out[i]);
+        mu_check(expect[i] == out[i]);
     }
 }
 
@@ -3524,7 +3688,7 @@ MU_TEST(test_u64_clamp_large_001) {
     }
     mmsimd_u64_clamp(in, min, max, out, 256);
     for (size_t i = 0; i < 256; ++i) {
-        mu_assert_int_eq(expect[i], out[i]);
+        mu_check(expect[i] == out[i]);
     }
 }
 
@@ -3693,7 +3857,11 @@ MU_TEST_SUITE(ctest_suite) {
     MU_RUN_TEST(ctest_mmsimd_u64_div_003);
     MU_RUN_TEST(ctest_mmsimd_u64_div_004);
 
+    MU_RUN_TEST(test_simd_scalar_and_vector_arithmetic);
     MU_RUN_TEST(ctest_mmsimd_i8_to_i16_001);
+    MU_RUN_TEST(test_simd_integer_conversions);
+    MU_RUN_TEST(test_simd_floating_conversions);
+    MU_RUN_TEST(test_simd_sign_extension_tails);
 
     MU_RUN_TEST(ctest_mmsimd_i16_fill_001);
     MU_RUN_TEST(ctest_mmsimd_i16_fill_002);
@@ -3733,6 +3901,8 @@ MU_TEST_SUITE(ctest_suite) {
     MU_RUN_TEST(ctest_mmsimd_u8_find_dual_val_003);
     MU_RUN_TEST(ctest_mmsimd_u8_find_dual_val_004);
     MU_RUN_TEST(ctest_mmsimd_u8_find_dual_val_005);
+    MU_RUN_TEST(test_simd_dual_position_and_reverse_search);
+    MU_RUN_TEST(test_simd_reverse_search);
     MU_RUN_TEST(ctest_mmsimd_i16_find_001);
     MU_RUN_TEST(ctest_mmsimd_i16_find_002);
     MU_RUN_TEST(ctest_mmsimd_u16_find_001);

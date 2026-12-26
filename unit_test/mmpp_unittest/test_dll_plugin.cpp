@@ -1,6 +1,9 @@
 ﻿#include <catch2/catch.hpp>
 
 #include <memepp/string.hpp>
+#include <memepp/string_view.hpp>
+#include <memepp/buffer.hpp>
+#include <memepp/varts.hpp>
 #include <memepp/dll.hpp>
 
 #include <memepp/convert/std/string.hpp>
@@ -143,6 +146,97 @@ TEST_CASE("plugin DLL — loads", "[dll][plugin]")
     plugin_guard p;
     INFO(load_diagnostic());
     REQUIRE(p.ok());
+}
+
+TEST_CASE("plugin respects the caller's stack footprint", "[dll][plugin][size]")
+{
+    plugin_guard p;
+    INFO(load_diagnostic());
+    REQUIRE(p.ok());
+    using fn = int (*)(mmstrstk_t*, mmint_t);
+    auto make = reinterpret_cast<fn>(lookup(p.handle, "plugin_make_string"));
+    auto release = reinterpret_cast<fn>(lookup(p.handle, "plugin_release_string"));
+    REQUIRE(make != nullptr);
+    REQUIRE(release != nullptr);
+
+    struct {
+        mmstrstk_t value;
+        mmint_t extra;
+    } slot;
+    std::memset(&slot, 0x55, sizeof(slot));
+    const auto original = slot;
+    REQUIRE(make(&slot.value, MMSTR__OBJ_SIZE - 1) == MGEC__INVAL);
+    REQUIRE(std::memcmp(&slot, &original, sizeof(slot)) == 0);
+    REQUIRE(make(&slot.value, sizeof(slot)) == 0);
+    const auto size = MemeStringStack_objSize(&slot.value);
+    REQUIRE(release(&slot.value, sizeof(slot)) == 0);
+    REQUIRE(size == MMSTR__OBJ_SIZE);
+    REQUIRE(slot.extra == original.extra);
+}
+
+TEST_CASE("plugin receives an owned snapshot of a borrowed binary slice",
+          "[dll][plugin][string_view]")
+{
+    plugin_guard p;
+    INFO(load_diagnostic());
+    REQUIRE(p.ok());
+    using fn = int (*)(const mmstrstk_t*, mmint_t, const char*, mmint_t);
+    auto echo = reinterpret_cast<fn>(lookup(p.handle, "plugin_echo_verify"));
+    REQUIRE(echo != nullptr);
+
+    char bytes[] = "_a\0b_";
+    memepp::string_view slice{bytes + 1, 3};
+    auto raw = memepp::export_into_dll<mmstrstk_t>(std::move(slice), MMSTR__OBJ_SIZE);
+    std::memset(bytes, 'x', sizeof(bytes));
+    const int seen = echo(&raw, MMSTR__OBJ_SIZE, "a\0b", 3);
+    REQUIRE(mmstrstk_uninit_v0(&raw, MMSTR__OBJ_SIZE) == 0);
+    REQUIRE(slice.empty());
+    REQUIRE(seen == 3);
+}
+
+TEST_CASE("binary buffer import survives plugin unload", "[dll][plugin][buffer][unload]")
+{
+    plugin_guard p;
+    INFO(load_diagnostic());
+    REQUIRE(p.ok());
+    using fn = int (*)(mmbufstk_t*, mmint_t);
+    auto make = reinterpret_cast<fn>(lookup(p.handle, "plugin_make_binary_buffer"));
+    REQUIRE(make != nullptr);
+    mmbufstk_t raw;
+    REQUIRE(make(&raw, MMBUF__OBJ_SIZE) == 0);
+    auto host = memepp::import_from_dll<memepp::buffer>(raw, MMBUF__OBJ_SIZE);
+    const bool copied = host.data() != MemeBuffer_data(memepp::to_pointer(raw));
+    REQUIRE(mmbufstk_uninit(&raw, MMBUF__OBJ_SIZE) == 0);
+    REQUIRE(copied);
+    p.unload();
+    const mmbyte_t expected[] = { 0, 0xFF, 'A', 0, 0x80 };
+    REQUIRE(host.size() == sizeof(expected));
+    REQUIRE(std::memcmp(host.data(), expected, sizeof(expected)) == 0);
+}
+
+TEST_CASE("variant and varts imports detach nested plugin callbacks",
+          "[dll][plugin][variant][varts][unload]")
+{
+    plugin_guard p;
+    INFO(load_diagnostic());
+    REQUIRE(p.ok());
+    using fn = int (*)(mmvtsstk_t*, mmint_t);
+    auto make = reinterpret_cast<fn>(lookup(p.handle, "plugin_make_user_varts"));
+    REQUIRE(make != nullptr);
+    mmvtsstk_t raw;
+    REQUIRE(make(&raw, MMVTS__OBJ_SIZE) == 0);
+    auto value = memepp::import_from_dll<memepp::variant>(raw.var, MMVAR__OBJ_SIZE);
+    // The rvalue import releases raw.var while the plugin is still loaded.
+    auto record = memepp::import_from_dll<memepp::varts>(std::move(raw), MMVTS__OBJ_SIZE);
+    REQUIRE(value.get_or<memepp::string>().storage_type() == memepp::string_storage_t::large);
+    REQUIRE(record.var().get_or<memepp::string>().storage_type() == memepp::string_storage_t::large);
+    p.unload();
+
+    const std::string expected(320, 'u');
+    REQUIRE(record.timestamp() == 1700000000123LL);
+    REQUIRE(record.userdata() == -7);
+    REQUIRE(value.get_or<memepp::string>() == expected.c_str());
+    REQUIRE(record.var().get_or<memepp::string>() == expected.c_str());
 }
 
 TEST_CASE("plugin DLL — import_from_dll deep-copies plugin memory", "[dll][plugin]")

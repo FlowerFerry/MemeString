@@ -10,6 +10,7 @@
 #include <meme/unsafe/string_view.h>
 
 #include <meme/impl/algorithm.h>
+#include <meme/impl/casefold.h>
 #include <meme/utf/converter.h>
 #include <mego/predef/symbol/likely.h>
 #include <mego/predef/endian.h>
@@ -1120,6 +1121,18 @@ MemeString_indexOfWithByte(MemeString_Const_t _s, MemeInteger_t _offset, MemeByt
     return index == -1 ? -1 : _offset + index;
 }
 
+static int MemeStringImpl_matchBytes(const MemeByte_t* lhs, const MemeByte_t* rhs,
+    MemeInteger_t length, MemeFlag_CaseSensitivity_t sensitivity)
+{
+    if (sensitivity & MemeFlag_CaseSensitive)
+        return memcmp(lhs, rhs, length) == 0;
+    for (MemeInteger_t i = 0; i < length; ++i) {
+        if (MemeImpl_foldAscii(lhs[i]) != MemeImpl_foldAscii(rhs[i]))
+            return 0;
+    }
+    return 1;
+}
+
 MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL
 MemeString_startsMatchWithOther(MemeString_Const_t _s, MemeString_Const_t _other, MemeFlag_CaseSensitivity_t _cs)
 {
@@ -1133,7 +1146,7 @@ MemeString_startsMatchWithOther(MemeString_Const_t _s, MemeString_Const_t _other
     if (count_r == 0)
         return 1;
     
-    return memcmp(pointer_l, pointer_r, count_r) == 0 ? 1 : 0;
+    return MemeStringImpl_matchBytes(pointer_l, pointer_r, count_r, _cs);
 }
 
 MEME_EXTERN_C MEME_API MemeInteger_t
@@ -1154,7 +1167,7 @@ MEME_STDCALL MemeString_startsMatchWithUtf8bytes(
     if (_needle_len == 0)
         return 1;
 
-    return memcmp(pointer, _needle, _needle_len) == 0 ? 1 : 0;
+    return MemeStringImpl_matchBytes(pointer, _needle, _needle_len, _cs);
 }
 
 MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL
@@ -1171,7 +1184,7 @@ MemeString_endsMatchWithOther(
     if (count_r == 0)
         return 1;
 
-    return memcmp(pointer_l + count_l - count_r, pointer_r, count_r) == 0 ? 1 : 0;
+    return MemeStringImpl_matchBytes(pointer_l + count_l - count_r, pointer_r, count_r, _cs);
 }
 
 MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL
@@ -1192,7 +1205,7 @@ MemeString_endsMatchWithUtf8bytes(
     if (_needle_len == 0)
         return 1;
 
-    return memcmp(pointer + count - _needle_len, _needle, _needle_len) == 0 ? 1 : 0;
+    return MemeStringImpl_matchBytes(pointer + count - _needle_len, _needle, _needle_len, _cs);
 }
 
 MEME_EXTERN_C MEME_API mmint_t

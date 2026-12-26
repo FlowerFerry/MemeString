@@ -6,6 +6,8 @@
 #include <memory>
 #include <mutex>
 #include <shared_mutex>
+#include <type_traits>
+#include <utility>
 
 namespace {
 
@@ -14,6 +16,16 @@ struct EData {
 };
 
 using Ptr = mgpp::mem::emtx_cow_ptr<EData, std::mutex, std::shared_mutex>;
+using UnlockedPtr = mgpp::mem::emtx_cow_ptr<EData, std::mutex, mgpp::help::null_mutex>;
+
+template<class T, class = void>
+struct can_read_unlocked : std::false_type {};
+template<class T>
+struct can_read_unlocked<T, std::void_t<decltype(std::declval<const T&>().read())>>
+    : std::true_type {};
+
+static_assert(!can_read_unlocked<Ptr>::value, "read needs an external lock");
+static_assert(can_read_unlocked<UnlockedPtr>::value, "null_mutex supports read without a lock");
 
 // ---------------------------------------------------------------------------
 // Helpers — wrap the external-mutex locking protocol
@@ -53,6 +65,18 @@ TEST_CASE("emtx_cow_ptr - default construction is null", "[emtx_cow_ptr]")
     std::shared_mutex gmtx;
     Ptr p;
     REQUIRE(do_read(p, gmtx) == nullptr);
+}
+
+TEST_CASE("emtx_cow_ptr - null_mutex permits move assignment and release without a lock",
+          "[emtx_cow_ptr]")
+{
+    auto data = std::make_shared<EData>();
+    UnlockedPtr source{data}, target;
+    target.assign(std::move(source));
+    REQUIRE(source.read() == nullptr);
+    REQUIRE(target.read() == data);
+    REQUIRE(target.release() == data);
+    REQUIRE(target.read() == nullptr);
 }
 
 TEST_CASE("emtx_cow_ptr - nullptr construction is null", "[emtx_cow_ptr]")

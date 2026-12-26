@@ -21,7 +21,9 @@ MG_CAPI_INLINE mgec_t mgec__from_sys_err(int _sys_err)
 
 	case ERROR_NOACCESS:                    return MGEC__ACCES;
 	case WSAEACCES:                         return MGEC__ACCES;
+#ifdef ERROR_ELEVATION_REQUIRED
 	case ERROR_ELEVATION_REQUIRED:          return MGEC__ACCES;
+#endif
 	case ERROR_ADDRESS_ALREADY_ASSOCIATED:  return MGEC__ADDRINUSE;
 	case WSAEADDRINUSE:                     return MGEC__ADDRINUSE;
 	case WSAEADDRNOTAVAIL:                  return MGEC__ADDRNOTAVAIL;

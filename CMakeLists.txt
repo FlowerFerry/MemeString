@@ -248,12 +248,34 @@ if (MEMESTRING_UNITTEST_ENABLE AND NOT ANDROID)
   add_subdirectory(unit_test/meme_atomic_unittest)
   add_subdirectory(unit_test/meme_simd_unittest)
   add_subdirectory(unit_test/meme_unittest)
-
-  if (MEMESTRING_TEST_ENABLE)
-    add_test(NAME mmpp_unittest COMMAND mmpp_unittest)
-    add_test(NAME meme_atomic_unittest COMMAND meme_atomic_unittest)
-    add_test(NAME meme_simd_unittest COMMAND meme_simd_unittest)
+  add_subdirectory(unit_test/mego_unittest)
+  set(MGUT_INTERNAL_FETCHCONTENT OFF) # Reuse the parent's Catch2.
+  add_subdirectory(unit_test/mgpp_unittest)
+  if (NOT WIN32)
+    target_link_libraries(mego_unittest PRIVATE ${LINK_LIBS})
+    target_link_libraries(mgpp_unittest PRIVATE Threads::Threads)
   endif()
+  if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_compile_definitions(mego_unittest PRIVATE _GNU_SOURCE)
+  endif()
+
+  # A compiler's default may already be C++17 or later. Compile the two
+  # variants in their named modes unless the caller set a standard explicitly.
+  if (NOT CMAKE_CXX_STANDARD)
+    foreach(std IN ITEMS 14 17)
+      set_target_properties(mmpp_unittest_cxx${std} mmpp_thrd_unittest_cxx${std}
+                            PROPERTIES CXX_STANDARD ${std} CXX_STANDARD_REQUIRED YES)
+    endforeach()
+  endif()
+
+  # mmpp_unittest registers its C++14/17 variants in its own directory.
+  foreach(suite IN ITEMS meme_unittest meme_atomic_unittest meme_simd_unittest
+                         mego_unittest mgpp_unittest
+                         mmpp_thrd_unittest_cxx14 mmpp_thrd_unittest_cxx17)
+    add_test(NAME ${suite} COMMAND ${suite})
+  endforeach()
+  # The time conversion fixtures use fixed UTC timestamps across seasons.
+  set_tests_properties(mego_unittest PROPERTIES ENVIRONMENT "TZ=UTC0")
 endif()
 
 # ---------------------------------------------------------------------------
@@ -264,13 +286,11 @@ endif()
 # that silently executes nothing.  Register one placeholder that fails on
 # purpose and names the switches to pass instead.
 #
-# The placeholder is only added when neither test switch is on: with
-# MEMESTRING_UNITTEST_ENABLE=ON the unit_test/mmpp_unittest subdirectory always
-# registers its own cxx14/17 entries, so ctest is never empty there.
+# MEMESTRING_TEST_ENABLE builds diagnostic programs only.
 # ---------------------------------------------------------------------------
-if (NOT ANDROID AND NOT MEMESTRING_UNITTEST_ENABLE AND NOT MEMESTRING_TEST_ENABLE)
+if (NOT ANDROID AND NOT MEMESTRING_UNITTEST_ENABLE)
   add_test(NAME tests_not_configured
            COMMAND ${CMAKE_COMMAND} -E echo
-                   "No tests were configured. Re-run cmake with -DMEMESTRING_UNITTEST_ENABLE=ON -DMEMESTRING_TEST_ENABLE=ON")
+                   "No tests were configured. Re-run cmake with -DMEMESTRING_UNITTEST_ENABLE=ON")
   set_tests_properties(tests_not_configured PROPERTIES WILL_FAIL TRUE)
 endif()

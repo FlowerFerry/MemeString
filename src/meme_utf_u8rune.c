@@ -230,7 +230,7 @@ mmutf_u8rune_get_u32(
         if (_buf[3] >> 6 != 2) return -1;
         if (_buf[4] >> 6 != 2) return -1;
 
-        *_value = (ch0 << 24) + (_buf[1] << 18) + (_buf[2] << 12) + (_buf[3] << 6) + _buf[4] - 0xFA082080;
+        *_value = ((uint32_t)ch0 << 24) + (_buf[1] << 18) + (_buf[2] << 12) + (_buf[3] << 6) + _buf[4] - 0xFA082080;
         return 5;
     }
     if (ch0 < 0xFE) {   // 1111110X 10XXXXXX 10XXXXXX 10XXXXXX 10XXXXXX 10XXXXXX
@@ -242,7 +242,7 @@ mmutf_u8rune_get_u32(
         if (_buf[4] >> 6 != 2) return -1;
         if (_buf[5] >> 6 != 2) return -1;
 
-        *_value = (ch0 << 30) + (_buf[1] << 24) + (_buf[2] << 18) + (_buf[3] << 12) + (_buf[4] << 6) + _buf[5] - 0x82082080;
+        *_value = ((uint32_t)ch0 << 30) + ((uint32_t)_buf[1] << 24) + (_buf[2] << 18) + (_buf[3] << 12) + (_buf[4] << 6) + _buf[5] - 0x82082080;
         return 6;
     }
 

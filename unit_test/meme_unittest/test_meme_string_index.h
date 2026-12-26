@@ -90,6 +90,27 @@ MU_TEST(test_ends_match_insensitive)
     mmstrstk_uninit(&s);
 }
 
+MU_TEST(test_affix_matching_binary_case_flags)
+{
+    const char text[] = "I\0Z-\xC3\x89-\0Ab";
+    mmstrstk_t s, prefix, suffix;
+    mu_check(mmstrstk_init_by_u8(&s, text, sizeof(text) - 1) == 0);
+    mu_check(mmstrstk_init_by_u8(&prefix, "i\0z", 3) == 0);
+    mu_check(mmstrstk_init_by_u8(&suffix, "\0aB", 3) == 0);
+    mu_check(MemeString_startsMatchWithOther(AS_MMSTR_C(&s), AS_MMSTR_C(&prefix), MemeFlag_AllInsensitive));
+    mu_check(MemeString_endsMatchWithOther(AS_MMSTR_C(&s), AS_MMSTR_C(&suffix), MemeFlag_AllInsensitive));
+    mu_check(!MemeString_startsMatchWithOther(AS_MMSTR_C(&s), AS_MMSTR_C(&prefix), MemeFlag_CaseSensitive));
+    mu_check(!MemeString_endsMatchWithOther(AS_MMSTR_C(&s), AS_MMSTR_C(&suffix), MemeFlag_AllSensitive));
+    /* Folding is ASCII-only and must continue past embedded NULs. */
+    mu_check(!MemeString_startsMatchWithUtf8bytes(AS_MMSTR_C(&s),
+        (const mmbyte_t*)"i\0x", 3, MemeFlag_AllInsensitive));
+    mu_check(!MemeString_endsMatchWithUtf8bytes(AS_MMSTR_C(&s),
+        (const mmbyte_t*)"\xC3\xA9-\0aB", 6, MemeFlag_AllInsensitive));
+    mmstrstk_uninit(&prefix);
+    mmstrstk_uninit(&suffix);
+    mmstrstk_uninit(&s);
+}
+
 MU_TEST(test_index_of_with_utf8bytes_offset)
 {
     mmstrstk_t s;
@@ -289,6 +310,9 @@ MU_TEST_SUITE(test_meme_string_index)
     MU_RUN_TEST(test_match_count_with_utf8bytes);
     MU_RUN_TEST(test_match_count_insensitive);
     MU_RUN_TEST(test_match_count_offset_bounds);
+    MU_RUN_TEST(test_starts_match_insensitive);
+    MU_RUN_TEST(test_ends_match_insensitive);
+    MU_RUN_TEST(test_affix_matching_binary_case_flags);
     MU_RUN_TEST(test_starts_match_with_utf8bytes);
     MU_RUN_TEST(test_ends_match_with_utf8bytes);
     MU_RUN_TEST(test_starts_match_with_other);

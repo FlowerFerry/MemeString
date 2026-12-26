@@ -11,6 +11,7 @@
 #include "test_meme_variable_buffer.h"
 #include "test_meme_rune.h"
 #include "test_meme_rune_index.h"
+#include "test_meme_utf_converter.h"
 #include "test_meme_memory.h"
 #include "test_meme_string_builder.h"
 #include "test_meme_variant.h"
@@ -30,6 +31,7 @@ int main(int _argc, char *_argv[])
     MU_RUN_SUITE(test_meme_variable_buffer);
     MU_RUN_SUITE(test_meme_rune);
     MU_RUN_SUITE(test_meme_rune_index);
+    MU_RUN_SUITE(test_meme_utf_converter);
     MU_RUN_SUITE(test_meme_memory);
     MU_RUN_SUITE(test_meme_string_builder);
     MU_RUN_SUITE(test_meme_variant);
