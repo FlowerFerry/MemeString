@@ -275,7 +275,7 @@ if (MEMESTRING_UNITTEST_ENABLE AND NOT ANDROID)
     add_test(NAME ${suite} COMMAND ${suite})
   endforeach()
   # The time conversion fixtures use fixed UTC timestamps across seasons.
-  set_tests_properties(mego_unittest PROPERTIES ENVIRONMENT "TZ=UTC0")
+  set_tests_properties(mego_unittest PROPERTIES ENVIRONMENT "TZ=UTC0" TIMEOUT 60)
 endif()
 
 # ---------------------------------------------------------------------------

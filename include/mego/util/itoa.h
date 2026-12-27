@@ -16,7 +16,8 @@
             return NULL; \
         if (VAL < 0) { \
             negative = 1; \
-            tmp = (UTYPE)(-VAL); \
+            /* Negating INT_MIN in its signed type would overflow. */ \
+            tmp = (UTYPE)(0u - (UTYPE)(VAL)); \
         } else { \
             tmp = (UTYPE)VAL; \
         } \

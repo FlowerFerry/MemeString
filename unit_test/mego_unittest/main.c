@@ -357,6 +357,18 @@ MU_TEST(test_mgu_itoa64) {
     mu_assert_string_eq("-1000000000000000000000000000000000000000000000000000000000000000", mgu_itoa64(INT64_MIN, 2, buf, 128));
 }
 
+MU_TEST(test_mgu_itoa_min_runtime) {
+    char buf[128];
+    // Keep runtime conversions distinct from the constant inputs above.
+    volatile int32_t min32 = INT32_MIN;
+    volatile int64_t min64 = INT64_MIN;
+
+    mu_assert_string_eq("-80000000", mgu_itoa32(min32, 16, buf, sizeof buf));
+    mu_assert_string_eq("-8000000000000000", mgu_itoa64(min64, 16, buf, sizeof buf));
+    mu_assert_string_eq("-ZIK0ZK", mgu_itoa32(min32, 36, buf, sizeof buf));
+    mu_assert_string_eq("-1Y2P0IJ32E8E8", mgu_itoa64(min64, 36, buf, sizeof buf));
+}
+
 MU_TEST_SUITE(test_mkgmtime)
 {
     MU_RUN_TEST(ut_mkgmtime_1);
@@ -887,6 +899,7 @@ MU_TEST_SUITE(test_mgu_utoa_and_itoa)
     MU_RUN_TEST(test_mgu_itoa16);
     MU_RUN_TEST(test_mgu_itoa32);
     MU_RUN_TEST(test_mgu_itoa64);
+    MU_RUN_TEST(test_mgu_itoa_min_runtime);
 
     MU_RUN_TEST(test_mgu_utoa8_all_bases);
     MU_RUN_TEST(test_mgu_utoa16_all_bases);
