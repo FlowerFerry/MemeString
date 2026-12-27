@@ -143,8 +143,8 @@ int
 MemeStringMedium_resizeWithByte(MemeStringMedium_t* _s, MemeInteger_t _size, MemeByte_t _byte);
 
 int
-MemeStringMedium_capacityExpansion(
-	MemeStringMedium_t* _s, MemeInteger_t _minSizeRequest);
+MemeStringMedium_reallocate(
+	MemeStringMedium_t* _s, MemeInteger_t _capacity);
 
 int
 MemeStringMedium_clear(MemeStringMedium_t* _s);

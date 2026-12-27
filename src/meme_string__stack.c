@@ -1903,20 +1903,7 @@ MEME_STDCALL MemeStringStack_getRepeat_v2(
 		return MGEC__NOMEM;
 	}
 
-	if (len == 1) {
-		memset(dst, (unsigned char)*_in, total);
-	}
-	else {
-		size_t written = len;
-		memcpy(dst, _in, len);
-		while (written < total) {
-			/* Copy at most the initialized prefix so the ranges never overlap. */
-			size_t remaining = total - written;
-			size_t chunk = written < remaining ? written : remaining;
-			memcpy(dst + written, dst, chunk);
-			written += chunk;
-		}
-	}
+	MemeStringImpl_fillRepeat(dst, (const mmbyte_t*)_in, len, total);
 
 	/* Match releaseToStringExact: preserve trailing zeros and promote every
 	 * non-inline result to shared storage, even below the medium limit. */

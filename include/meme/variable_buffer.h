@@ -321,14 +321,20 @@ MEME_STDCALL MemeVariableBuffer_capacityCorrectness(
 /**
  * @brief Replace non-overlapping occurrences of @p _from with @p _to in-place.
  *
+ * Matches are selected left to right in the original bytes. Inserted bytes
+ * are never searched. Both ranges may refer to bytes of the original buffer.
+ * An empty pattern or a zero replacement limit leaves the buffer unchanged.
+ *
  * @param _s          Must be initialized and modifiable.
  * @param _from       Pattern to search for.
- * @param _from_len   Length of @p _from. If <= 0, no replacement occurs.
+ * @param _from_len   Nonnegative byte length of @p _from.
  * @param _to         Replacement bytes. May be NULL if @p _to_len is 0.
- * @param _to_len     Length of @p _to.
- * @param _max_count  Maximum number of replacements. -1 means replace all.
+ * @param _to_len     Nonnegative byte length of @p _to. Zero deletes matches.
+ * @param _max_count  Maximum number of replacements. Negative means replace all.
  *
- * @return 0 on success, or a non-zero error code on failure.
+ * @return 0 on success, MGEC__INVAL for invalid lengths or missing required
+ *         data, MGEC__2BIG if the result cannot fit, or MGEC__NOMEM on
+ *         allocation failure. These errors leave the buffer unchanged.
  */
 MEME_API MemeInteger_t
 MEME_STDCALL MemeVariableBuffer_replace(

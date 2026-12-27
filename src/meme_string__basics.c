@@ -116,59 +116,55 @@ int MemeStringImpl_isModifiableType(MemeString_ImplType_t _type)
 //	return 0;
 //}
 
-int MemeStringImpl_capacityExpansionSmallToMedium(MemeStringStack_t* _s, MemeInteger_t _minSizeRequest)
+/* Preserve the 1.667 growth factor without overflowing the intermediate
+ * product on 32-bit targets. */
+static mmint_t MemeStringImpl_scaleCapacity(mmint_t n)
 {
-	MemeInteger_t dstlen = 0;
-	int result = 0;
-	
-	assert(_s);
-
-	dstlen = (MemeInteger_t)(MemeString_maxByteCapacity((MemeString_Const_t)_s) * 1.667);
-	if (dstlen < _minSizeRequest) {
-		dstlen = (MemeInteger_t)(_minSizeRequest * 1.667);
-	}
-	
-	MemeStringStack_t newString;
-	result = MemeStringMedium_initWithCapacity((MemeStringMedium_t*)&newString, dstlen);
-	if (MG_SYM__UNLIKELY(result != 0)) 
-		return result;
-
-	result = MemeStringMedium_assign((MemeStringMedium_t*)&newString, 
-		MemeStringImpl_byteData((MemeString_Const_t)_s), MemeStringImpl_byteSize((MemeString_Const_t)_s));
-	if ((result != 0)) 
-	{
-		MemeStringStack_unInit(&newString, MEME_STRING__OBJECT_SIZE);
-		return result;
-	}
-
-	MemeString_swap((MemeString_t)_s, (MemeString_t)&newString);
-	MemeStringStack_unInit(&newString, MEME_STRING__OBJECT_SIZE);
-	return 0;
+	return (n / 1000) * 1667 + (n % 1000) * 1667 / 1000;
 }
 
 int MemeStringImpl_capacityExpansionWithModifiable(
 	MemeStringStack_t* _s, MemeInteger_t _minSizeRequest)
 {
-	assert(_s != NULL && "MemeStringImpl_capacityExpansionWithModifiable");
-	assert(_minSizeRequest >= 0 && "MemeStringImpl_capacityExpansionWithModifiable");
-
+	assert(_s && "MemeStringImpl_capacityExpansionWithModifiable");
 	if (_minSizeRequest == 0)
 		return 0;
 
-	switch (MMSTR__GET_IMPLTYPE((mmstr_cptr_t)_s))
-	{
-	case MemeString_ImplType_small: {
-		return MemeStringImpl_capacityExpansionSmallToMedium(_s, _minSizeRequest);
-	} break;
-	case MemeString_ImplType_medium: {
-		return MemeStringMedium_capacityExpansion((MemeStringMedium_t*)_s, _minSizeRequest);
-	} break;
-	default:
-	{
-		return (MGEC__OPNOTSUPP);
-	} break;
-	}
+	const int type = MMSTR__GET_IMPLTYPE((mmstr_cptr_t)_s);
+	mmint_t current;
+	if (type == MemeString_ImplType_small)
+		current = MMSTR__GET_SMALL_BUF_MAX_SIZE;
+	else if (type == MemeString_ImplType_medium)
+		current = MemeStringMedium_maxByteCapacity((const MemeStringMedium_t*)_s);
+	else
+		return MGEC__OPNOTSUPP;
 
+	/* capacity_ must also hold the terminator and alignment padding after clear. */
+	const mmint_t limit = (mmint_t)(MMSTR__MAX_BYTE_SIZE - sizeof(size_t));
+	if (_minSizeRequest < 0 || _minSizeRequest > limit || current > limit)
+		return MGEC__2BIG;
+	mmint_t capacity = MemeStringImpl_scaleCapacity(current);
+	if (capacity < _minSizeRequest)
+		capacity = MemeStringImpl_scaleCapacity(_minSizeRequest);
+	if (capacity > limit)
+		capacity = limit;
+
+	if (type == MemeString_ImplType_medium)
+		return MemeStringMedium_reallocate((MemeStringMedium_t*)_s, capacity);
+
+	MemeStringMedium_t medium;
+	int result = MemeStringMedium_initWithCapacity(&medium, capacity);
+	if (result)
+		return result;
+
+	/* The new block always holds a full inline buffer. Small storage owns
+	 * no heap block, so promotion only replaces the handle. */
+	const MemeStringSmall_t* small = (const MemeStringSmall_t*)_s;
+	const mmint_t len = MemeStringSmall_byteSize(small);
+	memcpy(MemeStringMedium_data(&medium), MemeStringSmall_byteData(small), (size_t)len);
+	MemeStringMedium_byteSizeOffsetAndSetZero(&medium, len);
+	memcpy(_s, &medium, sizeof(medium));
+	return 0;
 }
 
 void MemeStringImpl_setDataOffset(MemeStringStack_t* _s, MemeInteger_t _offset)

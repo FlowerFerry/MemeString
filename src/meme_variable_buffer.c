@@ -3,6 +3,8 @@
 #include "meme/string.h"
 #include "meme/buffer.h"
 #include "meme/string_memory.h"
+#include "meme/impl/algorithm.h"
+#include "meme/impl/simd/simd.h"
 #include "meme/impl/string.h"
 #include "meme/impl/string_p__medium.h"
 #include "meme/impl/string_p__small.h"
@@ -330,7 +332,7 @@ MEME_STDCALL MemeVariableBuffer_appendWithByte(MemeVariableBuffer_t _s, MemeByte
 {
 	assert(_s && "MemeVariableBuffer_appendWithByte");
 
-	return MemeVariableBuffer_appendWithBytes(_s, &_byte, 1);
+	return MemeVariableBuffer_appendWithRepeatBytes(_s, 1, _byte);
 }
 
 MEME_EXTERN_C MEME_API MemeInteger_t
@@ -342,20 +344,18 @@ MEME_STDCALL MemeVariableBuffer_prependWithByte(mmvb_ptr_t _s, MemeByte_t _byte)
 }
 
 /*
- * If _buf points into _s's own byte range, copy _len bytes to a heap staging
- * block so the caller can mutate _s safely (shifts or reallocation would
+ * If _buf points into the buffer's own byte range, copy _len bytes to a heap staging
+ * block so the caller can mutate the buffer safely (shifts or reallocation would
  * invalidate _buf).  On success *_staged is the pointer to read from (_buf
  * unchanged for non-aliasing sources, the staging block otherwise) and
  * *_staging is the block to free (or NULL).  Returns 0 or MGEC__NOMEM;
- * on failure nothing is allocated and _s is untouched.
+ * on failure nothing is allocated and the buffer is untouched.
  */
 static MemeInteger_t
 __MemeVariableBuffer_stageIfAliased(
-	MemeString_Const_t _s, const MemeByte_t* _buf, MemeInteger_t _len,
+	const MemeByte_t* own, MemeInteger_t own_size, const MemeByte_t* _buf, MemeInteger_t _len,
 	const MemeByte_t** _staged, MemeByte_t** _staging)
 {
-	const MemeByte_t* own = MemeStringImpl_byteData(_s);
-	const MemeInteger_t own_size = MemeStringImpl_byteSize(_s);
 	MemeByte_t* block = NULL;
 
 	*_staging = NULL;
@@ -365,7 +365,7 @@ __MemeVariableBuffer_stageIfAliased(
 		return 0;
 	if (own == NULL || own_size <= 0)
 		return 0;
-	if (_buf < own || _buf >= own + own_size)
+	if ((uintptr_t)_buf - (uintptr_t)own >= (uintptr_t)own_size)
 		return 0;
 
 	block = (MemeByte_t*)mmmem_malloc((size_t)_len);
@@ -401,7 +401,8 @@ MEME_STDCALL MemeVariableBuffer_prependWithBytes(
 	/* Self-referential source slices (any pointer inside _s's own byte range)
 	 * are snapshotted first; prepend shifts/reallocates _s, so reading _buf
 	 * later would see moved or freed memory. */
-	result = __MemeVariableBuffer_stageIfAliased(s, _buf, _len, &src, &staging);
+	result = __MemeVariableBuffer_stageIfAliased(
+		MemeVariableBuffer_data(_s), MemeVariableBuffer_size(_s), _buf, _len, &src, &staging);
 	if (result)
 		return result;
 
@@ -414,8 +415,8 @@ MEME_STDCALL MemeVariableBuffer_prependWithBytes(
 			result = MemeStringSmall_prependWithBytes((MemeStringSmall_t*)s, src, _len);
 		}
 		else {
-			result = MemeStringImpl_capacityExpansionSmallToMedium(
-				(MemeStringStack_t*)s, MemeStringImpl_byteSize(s) + _len);
+			result = MemeStringImpl_capacityExpansionWithModifiable(
+				(MemeStringStack_t*)s, MemeStringSmall_byteSize(&s->small_) + _len);
 			if (result == 0)
 				result = MemeStringMedium_prependWithBytes((MemeStringMedium_t*)s, src, _len);
 		}
@@ -491,7 +492,8 @@ MEME_STDCALL MemeVariableBuffer_appendWithBytes(
 
 	/* Self-referential source slices (any pointer inside _s's own byte range)
 	 * are snapshotted first so growth/reallocation cannot invalidate _buf. */
-	result = __MemeVariableBuffer_stageIfAliased(s, _buf, _len, &src, &staging);
+	result = __MemeVariableBuffer_stageIfAliased(
+		MemeVariableBuffer_data(_s), MemeVariableBuffer_size(_s), _buf, _len, &src, &staging);
 	if (result)
 		return result;
 
@@ -504,8 +506,8 @@ MEME_STDCALL MemeVariableBuffer_appendWithBytes(
 			result = MemeStringSmall_appendWithBytes((MemeStringSmall_t*)s, src, _len);
 		}
 		else {
-			result = MemeStringImpl_capacityExpansionSmallToMedium(
-				(MemeStringStack_t*)s, MemeStringImpl_byteSize(s) + _len);
+			result = MemeStringImpl_capacityExpansionWithModifiable(
+				(MemeStringStack_t*)s, MemeStringSmall_byteSize(&s->small_) + _len);
 			if (result == 0)
 				result = MemeStringMedium_appendWithBytes((MemeStringMedium_t*)s, src, _len);
 		}
@@ -546,8 +548,8 @@ MEME_STDCALL MemeVariableBuffer_appendWithRepeatBytes(
 			return MemeStringSmall_appendWithByte((MemeStringSmall_t*)s, _count, _byte);
 		}
 		else {
-			int result = MemeStringImpl_capacityExpansionSmallToMedium(
-				(MemeStringStack_t*)s, MemeStringImpl_byteSize(s) + _count);
+			int result = MemeStringImpl_capacityExpansionWithModifiable(
+				(MemeStringStack_t*)s, MemeStringSmall_byteSize(&s->small_) + _count);
 			if (result)
 				return result;
 			return MemeStringMedium_appendWithByte((MemeStringMedium_t*)s, _count, _byte);
@@ -608,7 +610,8 @@ MEME_STDCALL MemeVariableBuffer_insertWithBytes(
     /* Self-alias: the source pointer lies inside _s's own byte range.  The
        insert may promote small->medium or realloc the medium storage, which
        would invalidate _buf before it is read; stage a snapshot first. */
-    result = __MemeVariableBuffer_stageIfAliased(s, _buf, _len, &src, &staging);
+    result = __MemeVariableBuffer_stageIfAliased(
+        MemeVariableBuffer_data(_s), MemeVariableBuffer_size(_s), _buf, _len, &src, &staging);
     if (result)
         return result;
 
@@ -621,8 +624,8 @@ MEME_STDCALL MemeVariableBuffer_insertWithBytes(
             result = MemeStringSmall_insertWithBytes((MemeStringSmall_t*)s, _pos, src, _len);
         }
         else {
-            result = MemeStringImpl_capacityExpansionSmallToMedium(
-                (MemeStringStack_t*)s, MemeStringImpl_byteSize(s) + _len);
+            result = MemeStringImpl_capacityExpansionWithModifiable(
+                (MemeStringStack_t*)s, MemeStringSmall_byteSize(&s->small_) + _len);
             if (result == 0)
                 result = MemeStringMedium_insertWithBytes((MemeStringMedium_t*)s, _pos, src, _len);
         }
@@ -695,7 +698,7 @@ MEME_EXTERN_C MEME_API mgec_t MEME_STDCALL MemeVariableBuffer_resizeAndOverwrite
 		if (_size <= MMSTR__GET_SMALL_BUF_MAX_SIZE)
 			return MemeStringSmall_resizeAndOverwrite((MemeStringSmall_t*)s, _size);
 		else {
-            int rc = MemeStringImpl_capacityExpansionSmallToMedium((mmstrstk_t*)s, _size);
+            int rc = MemeStringImpl_capacityExpansionWithModifiable((mmstrstk_t*)s, _size);
             if (rc)
                 return rc;
 			
@@ -730,7 +733,7 @@ MEME_STDCALL MemeVariableBuffer_resizeWithByte(MemeVariableBuffer_t _s, MemeInte
 			return MemeStringSmall_resizeWithByte((MemeStringSmall_t*)_s, _size, _byte);
 		}
 		else {
-			int result = MemeStringImpl_capacityExpansionSmallToMedium((MemeStringStack_t*)s, _size);
+			int result = MemeStringImpl_capacityExpansionWithModifiable((MemeStringStack_t*)s, _size);
 			if (result)
 				return result;
 			return MemeStringMedium_resizeWithByte((MemeStringMedium_t*)_s, _size, _byte);
@@ -995,6 +998,21 @@ MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL MemeVariableBuffer_capacityCor
 		return 0;
 }
 
+/* No tables or heap allocations. This search also runs after the first write. */
+static mmint_t MemeVariableBuffer_findMatch(
+	const mmbyte_t* data, mmint_t size, const mmbyte_t* pattern, mmint_t len)
+{
+	if (size < len)
+		return -1;
+	if (*data == *pattern && (len == 1 || !memcmp(data, pattern, (size_t)len)))
+		return 0;
+	if (len == 1) {
+		const mmbyte_t* hit = (const mmbyte_t*)memchr(data + 1, *pattern, (size_t)(size - 1));
+		return hit ? hit - data : -1;
+	}
+	return MemeImpl_shortForwardSearch(data, size, pattern, len, MemeFlag_AllSensitive);
+}
+
 MEME_EXTERN_C MEME_API MemeInteger_t
 MEME_STDCALL MemeVariableBuffer_replace(
 	mmvb_ptr_t _s,
@@ -1002,150 +1020,147 @@ MEME_STDCALL MemeVariableBuffer_replace(
 	const MemeByte_t* _to, MemeInteger_t _to_len,
 	MemeInteger_t _max_count)
 {
-	MemeString_t s = (MemeString_t)_s;
-	MemeInteger_t total;
-	MemeInteger_t delta;
-	MemeInteger_t count;
-	MemeInteger_t pos;
-	MemeByte_t* data;
-	MemeByte_t* to_staging = NULL;
+	assert(_s && "MemeVariableBuffer_replace");
+	mmstr_ptr_t s = (mmstr_ptr_t)_s;
+	const int type = MMSTR__GET_IMPLTYPE(s);
+	assert(MemeStringImpl_isModifiableType(type));
 
-	assert(s != NULL && "MemeVariableBuffer_replace");
-	assert(MemeStringImpl_isModifiableType(MMSTR__GET_IMPLTYPE(s)) == 1);
-
-	/* Boundary checks: empty pattern or zero replacements -> no-op */
 	if (_from_len < 0 || _to_len < 0)
 		return MGEC__INVAL;
-	if (_from_len == 0 || _max_count == 0)
+	if (!_from_len || !_max_count)
 		return 0;
+	if (!_from || (!_to && _to_len))
+		return MGEC__INVAL;
 
-	total = MemeVariableBuffer_size(_s);
-	delta = _to_len - _from_len;
-
-	/* Self-alias detection: if _to points into our storage, stage through a
-	   temporary copy so the splice loop reads from stable memory even after
-	   reserve() reallocates the underlying buffer. */
-	data = MemeVariableBuffer_dataWithNotConst(_s);
-	if (_to_len > 0 && _to >= data && _to < data + total) {
-		to_staging = (MemeByte_t*)mmmem_malloc(_to_len);
-		if (!to_staging)
-			return MGEC__NOMEM;
-		memcpy(to_staging, _to, _to_len);
-		_to = to_staging;
-	}
-
-	/* --- Equal-length fast path: direct memcpy, zero allocation --- */
-	if (delta == 0) {
-		data = MemeVariableBuffer_dataWithNotConst(_s);
-		pos = 0;
-		count = 0;
-		while (pos <= total - _from_len) {
-			if (_max_count > 0 && count >= _max_count)
-				break;
-			if (memcmp(data + pos, _from, _from_len) == 0) {
-				memcpy(data + pos, _to, _from_len);
-				++count;
+	mmint_t total;
+	mmbyte_t* data;
+	if (type == MemeString_ImplType_small) {
+		total = MemeStringSmall_byteSize(&s->small_);
+		data = s->small_.buffer_;
+		/* For inline data, keep direct equal-size overwrites when both
+		 * inputs remain stable. Aliased ranges use the general path below. */
+		if (_to_len == _from_len &&
+			(uintptr_t)_from - (uintptr_t)data >= (uintptr_t)total &&
+			(uintptr_t)_to - (uintptr_t)data >= (uintptr_t)total) {
+			for (mmint_t pos = 0; pos <= total - _from_len; ) {
+				if (memcmp(data + pos, _from, (size_t)_from_len)) {
+					++pos;
+					continue;
+				}
+				memcpy(data + pos, _to, (size_t)_to_len);
+				if (_max_count > 0 && !--_max_count)
+					break;
 				pos += _from_len;
-			} else {
-				++pos;
 			}
+			return 0;
 		}
-		if (to_staging)
-			mmmem_free(to_staging);
+	} else if (type == MemeString_ImplType_medium) {
+		total = s->medium_.size_;
+		data = MemeStringMedium_data(&s->medium_);
+	} else {
+		return MGEC__OPNOTSUPP;
+	}
+	const mmint_t first = MemeVariableBuffer_findMatch(data, total, _from, _from_len);
+	if (first < 0)
 		return 0;
-	}
 
-	/* --- Unequal-length path: reserve if needed, then splice match by match --- */
-
-	/* Pass 1: count non-overlapping greedy matches (up to _max_count, -1 = all) */
-	count = 0;
-	pos = 0;
-	while (pos <= total - _from_len) {
-		if (_max_count > 0 && count >= _max_count)
-			break;
-		if (memcmp(MemeVariableBuffer_data((MemeVariableBuffer_Const_t)_s) + pos, _from, _from_len) == 0) {
-			++count;
-			pos += _from_len;   /* non-overlapping: resume strictly past the match */
-		} else {
-			++pos;
-		}
-	}
-
-	if (count == 0) {
-		if (to_staging)
-			mmmem_free(to_staging);
-		return 0;
-	}
-
-	/* Grow capacity once up-front when the buffer will become longer */
+	const mmint_t delta = _to_len - _from_len;
+	mmint_t remaining = _max_count > 0 ? _max_count : total;
+	mmint_t growth = 0;
 	if (delta > 0) {
-		MemeInteger_t new_size = total + delta * count;
-		MemeInteger_t rc = MemeVariableBuffer_reserve(_s, new_size);
-		if (rc) {
-			if (to_staging)
-				mmmem_free(to_staging);
+		/* Only growth needs a counting pass. Stop at the caller's limit. */
+		mmint_t count = 1;
+		if (_from_len == 1 && remaining >= total - first) {
+			count += mmsimd_u8_count(data + first + 1, total - first - 1, *_from);
+		} else {
+			mmint_t pos = first + _from_len;
+			while (count < remaining) {
+				const mmint_t gap = MemeVariableBuffer_findMatch(data + pos, total - pos, _from, _from_len);
+				if (gap < 0)
+					break;
+				pos += gap + _from_len;
+				++count;
+			}
+		}
+		if (count > ((mmint_t)MMSTR__MAX_BYTE_SIZE - total) / delta)
+			return MGEC__2BIG;
+		growth = count * delta;
+		remaining = count;
+	}
+
+	/* Preserve the replacement across both reallocation and in-place writes.
+	 * One byte (including the old terminator) needs no heap snapshot. */
+	mmbyte_t byte;
+	mmbyte_t* staging = NULL;
+	if (_to_len == 1) {
+		byte = *_to;
+		_to = &byte;
+	} else if (_to_len) {
+		const mmint_t rc = __MemeVariableBuffer_stageIfAliased(
+			data, total, _to, _to_len, &_to, &staging);
+		if (rc)
 			return rc;
-		}
 	}
 
-	/*
-	 * Zero-extra-allocation splice, left to right.  The match set must be the
-	 * greedy, left-to-right, non-overlapping set counted above.  Searching the
-	 * live buffer from @c pos each step reproduces it exactly: after replacing
-	 * at @c idx we resume at @c idx + _to_len, which is past the inserted text
-	 * and therefore re-examines only the ORIGINAL tail bytes, while everything
-	 * before @c idx is already final.
-	 *
-	 * memmove is safe in both directions of overlap:
-	 *   - growing  (_to_len > _from_len): tail moves right, then _to written;
-	 *   - shrinking(_to_len < _from_len): tail moves left, then _to written.
-	 */
-	pos = 0;
-	{
-		MemeInteger_t remaining = count;
-		while (remaining > 0) {
-			MemeInteger_t idx = MemeVariableBuffer_indexOfWithBytes(
-				_s, pos, _from, _from_len);
-			if (idx < 0) {
-				if (to_staging)
-					mmmem_free(to_staging);
-				return MGEC__INVAL;   /* cannot happen: pass 1 counted `count` */
+	mmbyte_t* write;
+	if (growth) {
+		/* Keep the historical small-to-medium promotion. Reuse spare space
+		 * on medium buffers instead of growing on every replacement. */
+		if (type == MemeString_ImplType_small ||
+			growth > MemeStringMedium_availableByteCapacity(&s->medium_)) {
+			const mmint_t rc = MemeVariableBuffer_reserve(_s, total + growth);
+			if (rc) {
+				if (staging)
+					mmmem_free(staging);
+				return rc;
 			}
-
-			MemeInteger_t tail_start = idx + _from_len;
-			MemeInteger_t tail_len = total - tail_start;
-
-			data = MemeVariableBuffer_dataWithNotConst(_s);
-			memmove(data + idx + _to_len, data + tail_start, tail_len);
-			memcpy(data + idx, _to, _to_len);
-
-			total += delta;
-
-			/* Keep the logical size in sync after every splice so the next
-			   indexOf search reflects the current (grown or shrunk) content.
-			   A stale size would truncate the search window and break the
-			   all-replacements (count < 0) case. */
-			switch (MMSTR__GET_IMPLTYPE(s)) {
-			case MemeString_ImplType_small:
-				MemeStringSmall_byteSizeOffsetAndSetZero(&s->small_, delta);
-				break;
-			case MemeString_ImplType_medium:
-				MemeStringMedium_byteSizeOffsetAndSetZero(&s->medium_, delta);
-				break;
-			default:
-				if (to_staging)
-					mmmem_free(to_staging);
-				return MGEC__OPNOTSUPP;
-			}
-
-			pos = idx + _to_len;
-			--remaining;
+			data = MemeStringMedium_data(&s->medium_);
 		}
+		/* No gaps or untouched suffix. The count proves that every byte
+		 * from the first match on is replaced, even with a finite limit. */
+		if (remaining * _from_len == total - first) {
+			write = data + total + growth;
+			MemeStringImpl_fillRepeat(data + first, _to, (size_t)_to_len, (size_t)(total + growth - first));
+			goto finish;
+		}
+		memmove(data + first + growth, data + first, (size_t)(total - first));
 	}
 
-	if (to_staging)
-		mmmem_free(to_staging);
-	return 0;
+	write = data + first;
+	const mmbyte_t* read = write + growth;
+	const mmbyte_t* end = data + total + growth;
+	do {
+		/* Before overwriting this exact match, use it as the pattern for
+		 * the next one. This keeps even an aliased _from valid without a
+		 * snapshot or an array of positions. Never search inserted bytes. */
+		const mmbyte_t* tail = read + _from_len;
+		mmint_t bytes = _to_len;
+		/* Batch adjacent matches before moving or overwriting any of them. */
+		while (--remaining && end - tail >= _from_len && *tail == *read &&
+			(_from_len == 1 || !memcmp(tail, read, (size_t)_from_len))) {
+			tail += _from_len;
+			bytes += _to_len;
+		}
+		const mmint_t gap = remaining && end - tail > _from_len
+			? MemeVariableBuffer_findMatch(tail, end - tail, read, _from_len) : -1;
+		const mmint_t span = gap < 0 ? end - tail : gap;
+
+		/* After k replacements the unread bytes lead the output by
+		 * growth - k * delta >= 0. Move each intervening run at most once. */
+		if (bytes)
+			MemeStringImpl_fillRepeat(write, _to, (size_t)_to_len, (size_t)bytes);
+		write += bytes;
+		if (span && write != tail)
+			memmove(write, tail, (size_t)span);
+		write += span;
+		read = tail + span;
+	} while (read != end);
+
+finish:
+	if (staging)
+		mmmem_free(staging);
+	/* Space was secured before the first write. Commit length and NUL once. */
+	return delta ? MemeVariableBuffer_resizeAndOverwrite(_s, write - data) : 0;
 }
 
 MEME_EXTERN_C MEME_API MemeInteger_t

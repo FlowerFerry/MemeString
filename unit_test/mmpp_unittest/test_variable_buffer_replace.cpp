@@ -3,8 +3,11 @@
 #include <memepp/variable_buffer.hpp>
 #include <memepp/buffer_span.hpp>
 #include <memepp/string_span.hpp>
+#include <memepp/errc.hpp>
+#include <meme/variable_buffer.h>
 
 #include <cstring>
+#include <string>
 
 using memepp::variable_buffer;
 using memepp::buffer_span;
@@ -350,4 +353,170 @@ TEST_CASE("memepp::variable_buffer replace — _new from own buffer (shorter)", 
 
     REQUIRE(buf.size() == 7);
     REQUIRE(memcmp(buf.data(), "abcadef", 7) == 0);
+}
+
+// Search only the unmodified input. Never search bytes produced by a replacement.
+static std::string reference_replace(const std::string& input, const std::string& from,
+                                     const std::string& to, mmint_t limit)
+{
+    std::string out;
+    size_t pos = 0;
+    while (!from.empty() && limit != 0) {
+        const size_t hit = input.find(from, pos);
+        if (hit == std::string::npos)
+            break;
+        out.append(input, pos, hit - pos);
+        out += to;
+        pos = hit + from.size();
+        if (limit > 0)
+            --limit;
+    }
+    return out.append(input, pos, std::string::npos);
+}
+
+TEST_CASE("variable_buffer replace matches a left-greedy binary reference", "[variable_buffer][replace]")
+{
+    const std::string patterns[] = { "a", "aa", std::string("\0", 1), std::string("a\0", 2),
+                                     std::string("\0a\0", 3) };
+    const std::string replacements[] = { "", "b", "aa", "xyz", std::string("a\0a\0", 4) };
+    // The leading bit marks the length. Enumerate every {a, NUL} input up to six bytes.
+    for (unsigned code = 1; code < 128; ++code) {
+        std::string input;
+        for (unsigned bits = code; bits > 1; bits >>= 1)
+            input += (bits & 1) ? 'a' : '\0';
+        for (const auto& from : patterns)
+        for (const auto& to : replacements)
+        for (int limit : { -1, 0, 1, 2 }) {
+            const auto expected = reference_replace(input, from, to, limit);
+            variable_buffer buf(reinterpret_cast<const mmbyte_t*>(input.data()), input.size());
+            buf.replace(make_span(from.data(), from.size()), make_span(to.data(), to.size()), limit);
+            if (memepp::get_errc() != 0 || buf.size() != static_cast<mmint_t>(expected.size()) ||
+                std::memcmp(buf.data(), expected.c_str(), expected.size() + 1) != 0) {
+                CAPTURE(code, from, to, limit, expected, buf.size(), memepp::get_errc());
+                FAIL("replace result or trailing NUL differs from reference");
+            }
+        }
+    }
+    SUCCEED("all short binary cases matched the reference");
+}
+
+TEST_CASE("variable_buffer replace snapshots aliased ranges before moving data", "[variable_buffer][replace]")
+{
+    std::string bulk;
+    for (int i = 0; i < 64; ++i)
+        bulk.append("ab\0", 3);
+    const struct {
+        std::string input;
+        size_t from_pos, from_len, to_pos, to_len;
+        int limit;
+        bool must_grow;
+    } cases[] = {
+        { "ab-ab-ab", 0, 2, 1, 2, -1, false }, // first write overwrites the pattern
+        { "abcabcabc", 0, 3, 1, 1, -1, false },
+        { "abcabcabc", 3, 3, 0, 0, 2, false },
+        { "ababaabaaba", 2, 3, 1, 5, 2, false }, // pattern overlaps the first greedy hit
+        { "ab-ab", 0, 2, 5, 1, -1, false }, // replacement is the original terminator
+        { "ab-ab-ab", 0, 2, 0, 8, -1, true },
+        { bulk, 0, 2, 1, 12, -1, true },
+        { bulk, 189, 2, 1, 12, 3, false } // pattern source beyond the last allowed hit
+    };
+    for (const auto& c : cases) {
+        const auto from = c.input.substr(c.from_pos, c.from_len);
+        const std::string to(c.input.c_str() + c.to_pos, c.to_len);
+        const auto expected = reference_replace(c.input, from, to, c.limit);
+        for (int alias = 1; alias <= 3; ++alias) {
+            CAPTURE(c.input.size(), c.from_pos, c.to_pos, c.to_len, alias);
+            variable_buffer buf(reinterpret_cast<const mmbyte_t*>(c.input.data()), c.input.size());
+            if (c.must_grow)
+                REQUIRE(static_cast<mmint_t>(expected.size()) > buf.size() + buf.capacity());
+            const auto data = reinterpret_cast<const char*>(buf.data());
+            buf.replace(make_span((alias & 1) ? data + c.from_pos : from.data(), c.from_len),
+                        make_span((alias & 2) ? data + c.to_pos : to.data(), c.to_len), c.limit);
+            REQUIRE(memepp::get_errc() == 0);
+            REQUIRE(buf.size() == static_cast<mmint_t>(expected.size()));
+            REQUIRE(std::memcmp(buf.data(), expected.c_str(), expected.size() + 1) == 0);
+        }
+    }
+}
+
+TEST_CASE("variable_buffer replace promotes small and reuses reserved medium storage", "[variable_buffer][replace]")
+{
+    for (bool reserve : { false, true }) {
+        variable_buffer buf;
+        if (reserve)
+            buf.reserve(100); // includes front capacity on 64-bit builds
+        buf.append(make_span("a-a"));
+        const auto data = buf.data();
+        const auto total = buf.size() + buf.capacity();
+        const auto raw = memepp::to_pointer(buf.native_handle());
+        REQUIRE(MemeVariableBuffer_storageType(raw) ==
+                (reserve ? MemeString_StorageType_medium : MemeString_StorageType_small));
+        buf.replace(make_span("a"), make_span("aa"));
+        REQUIRE(memepp::get_errc() == 0);
+        REQUIRE(MemeVariableBuffer_storageType(raw) == MemeString_StorageType_medium);
+        if (reserve) {
+            REQUIRE(buf.data() == data);
+            REQUIRE(buf.size() + buf.capacity() == total);
+        }
+        REQUIRE(buf.size() == 5);
+        REQUIRE(std::memcmp(buf.data(), "aa-aa", 6) == 0);
+    }
+}
+
+TEST_CASE("variable_buffer replace handles long binary patterns across search thresholds", "[variable_buffer][replace]")
+{
+    for (size_t length : { 2, 31, 32, 63, 64, 65, 128, 129, 257 }) {
+        std::string pattern(length, 'a');
+        pattern[length / 2] = '\0';
+        auto near_match = pattern;
+        near_match[length / 2] = 'b';
+        const std::string input = near_match + pattern + pattern + near_match + pattern;
+        for (mmint_t limit : { -2, 1, 2 }) {
+            for (const auto& replacement : { std::string("x"), pattern + near_match }) {
+                CAPTURE(length, limit, replacement.size());
+                const auto expected = reference_replace(input, pattern, replacement, limit);
+                variable_buffer buf(reinterpret_cast<const mmbyte_t*>(input.data()), input.size());
+                const auto data = reinterpret_cast<const char*>(buf.data());
+                buf.replace(make_span(data + length, length),
+                            make_span(replacement.data(), replacement.size()), limit);
+                REQUIRE(memepp::get_errc() == 0);
+                REQUIRE(buf.size() == static_cast<mmint_t>(expected.size()));
+                REQUIRE(std::memcmp(buf.data(), expected.c_str(), expected.size() + 1) == 0);
+            }
+        }
+    }
+}
+
+TEST_CASE("variable_buffer replace expands a multi-megabyte medium buffer", "[variable_buffer][replace]")
+{
+    // Multiplying either capacity or requested size by 1667 overflows 32-bit arithmetic here.
+    const size_t n = 2 * 1024 * 1024;
+    const std::string input(n, 'a'), replacement(n, 'b');
+    variable_buffer buf(reinterpret_cast<const mmbyte_t*>(input.data()), n);
+    buf.replace(make_span("a"), make_span(replacement.data(), replacement.size()), 1);
+    REQUIRE(memepp::get_errc() == 0);
+    REQUIRE(buf.size() == static_cast<mmint_t>(2 * n - 1));
+    REQUIRE(std::memcmp(buf.data(), replacement.data(), n) == 0);
+    REQUIRE(std::memcmp(buf.data() + n, input.c_str() + 1, n) == 0);
+}
+
+TEST_CASE("MemeVariableBuffer_replace validates lengths before modifying bytes", "[variable_buffer][replace]")
+{
+    const mmbyte_t input[] = "a-a";
+    mmvbstk_t raw;
+    REQUIRE(MemeVariableBufferStack_initByBytes(&raw, sizeof(raw), input, 3) == 0);
+    const auto buf = memepp::to_pointer(raw);
+    const auto original = raw;
+    REQUIRE(MemeVariableBuffer_replace(buf, input, -1, input, 1, -1) == MGEC__INVAL);
+    REQUIRE(MemeVariableBuffer_replace(buf, input, 1, input, -1, -1) == MGEC__INVAL);
+    REQUIRE(MemeVariableBuffer_replace(buf, nullptr, 1, input, 1, -1) == MGEC__INVAL);
+    REQUIRE(MemeVariableBuffer_replace(buf, input, 1, nullptr, 1, -1) == MGEC__INVAL);
+    REQUIRE(MemeVariableBuffer_replace(buf, input, 1, input, INTPTR_MAX, -1) == MGEC__2BIG);
+    REQUIRE(MemeVariableBuffer_replace(buf, nullptr, 0, nullptr, 1, -1) == 0);
+    REQUIRE(MemeVariableBuffer_replace(buf, nullptr, 1, nullptr, 1, 0) == 0);
+    REQUIRE(std::memcmp(&raw, &original, sizeof(raw)) == 0);
+    REQUIRE(MemeVariableBuffer_replace(buf, input, 1, nullptr, 0, -1) == 0);
+    REQUIRE(MemeVariableBuffer_size(buf) == 1);
+    REQUIRE(std::memcmp(MemeVariableBuffer_data(buf), "-", 2) == 0);
+    REQUIRE(MemeVariableBufferStack_unInit(&raw, sizeof(raw)) == 0);
 }

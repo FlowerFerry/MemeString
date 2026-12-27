@@ -9,6 +9,7 @@
 #include <mego/predef/symbol/static_assert.h>
 #include <mego/err/ec.h>
 #include <stdint.h>
+#include <string.h>
 #include <limits.h>
 #include <assert.h>
 
@@ -349,11 +350,25 @@ MG_CAPI_INLINE int MemeStringImpl_checkObjFootprint(mmstr_cptr_t _str)
 
 //! @param _s must be initialized
 int
-MemeStringImpl_capacityExpansionSmallToMedium(MemeStringStack_t* _s, MemeInteger_t _minSizeRequest);
-
-//! @param _s must be initialized
-int
 MemeStringImpl_capacityExpansionWithModifiable(MemeStringStack_t* _s, MemeInteger_t _minSizeRequest);
+
+/* Non-overlapping pattern and output, total is a positive multiple of len. */
+MG_CAPI_INLINE void MemeStringImpl_fillRepeat(mmbyte_t* dst, const mmbyte_t* pattern, size_t len, size_t total)
+{
+	if (len == 1) {
+		memset(dst, *pattern, total);
+		return;
+	}
+	memcpy(dst, pattern, len);
+	size_t written = len;
+	while (written < total) {
+		/* Copy at most the initialized prefix so the ranges never overlap. */
+		size_t remaining = total - written;
+		size_t chunk = written < remaining ? written : remaining;
+		memcpy(dst + written, dst, chunk);
+		written += chunk;
+	}
+}
 
 //! @param _s must be initialized
 void

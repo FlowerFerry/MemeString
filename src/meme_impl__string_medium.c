@@ -248,17 +248,10 @@ int MemeStringMedium_resizeWithByte(MemeStringMedium_t* _s, MemeInteger_t _size,
 	return 0;
 }
 
-int MemeStringMedium_capacityExpansion(MemeStringMedium_t* _s, MemeInteger_t _minSizeRequest)
+int MemeStringMedium_reallocate(MemeStringMedium_t* _s, MemeInteger_t _capacity)
 {
-	MemeInteger_t dstlen = 0;
-	//MemeString_ReallocFunction_t* realloc_func = MemeString_getReallocFunction();
 	MemeByte_t* new_pointer = NULL;
-
-	dstlen = (MemeInteger_t)(MemeStringMedium_maxByteCapacity(_s) * 1667 / 1000);
-	if (dstlen < _minSizeRequest) {
-		dstlen = (MemeInteger_t)(_minSizeRequest * 1667 / 1000);
-	}
-	dstlen = dstlen + MemeStringMedium_frontCapacity(_s) + 1;
+	MemeInteger_t dstlen = _capacity + MemeStringMedium_frontCapacity(_s) + 1;
 	dstlen = (dstlen % sizeof(size_t)) == 0 ?
 		dstlen : ((dstlen / sizeof(size_t) + 1) * sizeof(size_t));
 
