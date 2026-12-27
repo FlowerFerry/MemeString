@@ -314,6 +314,34 @@ TEST_CASE("memepp::string split", "[string]")
     }
 }
 
+TEMPLATE_TEST_CASE("memepp::string split - trailing empty across batches", "[string][split]",
+                   memepp::string, memepp::string_view)
+{
+    // The wrapper fetches four results at a time. Exercise both sides of each boundary.
+    for (size_t n : { 3, 4, 5, 7, 8, 9 }) {
+        DYNAMIC_SECTION(n << " repetitions of 'a,'") {
+            std::string input;
+            for (size_t i = 0; i < n; ++i)
+                input += "a,";
+            const memepp::string source(input.c_str());
+            std::vector<TestType> parts;
+            REQUIRE(source.split(",", memepp::split_behav_t::keep_empty_parts,
+                std::back_inserter(parts)) == 0);
+            REQUIRE(parts.size() == n + 1);
+            for (size_t i = 0; i < n; ++i)
+                REQUIRE(parts[i] == "a");
+            REQUIRE(parts.back().empty());
+
+            parts.clear();
+            REQUIRE(source.split(",", memepp::split_behav_t::skip_empty_parts,
+                std::back_inserter(parts)) == 0);
+            REQUIRE(parts.size() == n);
+            for (const auto& part : parts)
+                REQUIRE(part == "a");
+        }
+    }
+}
+
 TEST_CASE("memepp::string split - user storage", "[string]")
 {
 	// user storage: only produced by from() for inputs above the medium limit.

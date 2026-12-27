@@ -774,6 +774,33 @@ MU_TEST(test_string_stack_split_insensitive_letter_key)
     mmstrstk_uninit(&s);
 }
 
+MU_TEST(test_string_stack_split_resume_trailing_empty)
+{
+    mmstrstk_t source, parts[4];
+    mmint_t pos = 0, count = 4;
+    const char* expected[] = { "a", "b", "", "d", "e", "f", "g", "h" };
+    init_cstr(&source, "a::b::::d::e::f::g::h::");
+
+    for (int batch = 0; batch < 2; ++batch) {
+        mu_check(MemeStringStack_split(&source, "::", 2, MemeFlag_KeepEmptyParts,
+            MemeFlag_AllSensitive, parts, MMSTR__OBJ_SIZE, &count, &pos) == 0);
+        mu_check(count == 4);
+        for (int i = 0; i < 4; ++i) {
+            mu_check(strcmp(MemeString_cStr(AS_MMSTR_C(&parts[i])), expected[4 * batch + i]) == 0);
+            mmstrstk_uninit(&parts[i]);
+        }
+        mu_check(pos == (batch == 0 ? 11 : MemeString_byteSize(AS_MMSTR_C(&source))));
+    }
+
+    /* The end offset still represents one pending empty part. */
+    mu_check(MemeStringStack_split(&source, "::", 2, MemeFlag_KeepEmptyParts,
+        MemeFlag_AllSensitive, parts, MMSTR__OBJ_SIZE, &count, &pos) == 0);
+    mu_check(count == 1 && pos == -1);
+    mu_check(MemeString_byteSize(AS_MMSTR_C(&parts[0])) == 0);
+    mmstrstk_uninit(&parts[0]);
+    mmstrstk_uninit(&source);
+}
+
 MU_TEST(test_view_split_resume_trailing_empty)
 {
     mmstrstk_t source, parts[2];
@@ -797,6 +824,8 @@ MU_TEST(test_view_split_resume_trailing_empty)
         MemeFlag_AllSensitive, parts, MMSTR__OBJ_SIZE, &count, &pos) == 0);
     mu_check(count == 1 && pos == -1);
     mu_check(MemeString_byteSize(AS_MMSTR_C(&parts[0])) == 0);
+    /* A caller can borrow the bytes after releasing the temporary output slot. */
+    mu_check(MemeString_storageType(AS_MMSTR_C(&parts[0])) == MemeString_UnsafeStorageType_view);
     mmstrstk_uninit(&parts[0]);
     mmstrstk_uninit(&source);
 }
@@ -894,6 +923,7 @@ MU_TEST_SUITE(test_meme_string_manip)
     MU_RUN_TEST(test_string_stack_split_insensitive);
     MU_RUN_TEST(test_string_stack_split_insensitive_multi_byte_key);
     MU_RUN_TEST(test_string_stack_split_insensitive_letter_key);
+    MU_RUN_TEST(test_string_stack_split_resume_trailing_empty);
     MU_RUN_TEST(test_view_split_resume_trailing_empty);
     MU_RUN_TEST(test_split_by_predicate_resume);
 }

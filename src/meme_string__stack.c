@@ -3293,7 +3293,9 @@ MEME_STDCALL MemeStringViewUnsafeStack_split(
 			}
 			else if (_behavior == MemeFlag_KeepEmptyParts)
 			{
-				MemeStringStack_init(output_item, _obj_size);
+				/* The C++ wrapper borrows these bytes beyond the lifetime of
+				 * the output slot. Use the static empty view for the tail. */
+				MemeStringViewUnsafeStack_init(output_item, _obj_size, NULL, 0);
 				*_out_count = output_index + 1;
 			}
 			else {
