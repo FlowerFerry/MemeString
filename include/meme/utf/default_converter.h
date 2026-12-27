@@ -9,6 +9,7 @@
 #include <meme/utf/u32rune.h>
 
 #include <assert.h>
+#include <string.h>
 
 MEME_EXTERN_C_SCOPE_START
 
@@ -90,24 +91,36 @@ inline MemeInteger_t
 mmutf_default_u8valid(
     const MemeByte_t* _buf, MemeInteger_t _len, void* _data)
 {
-    int byteSize = 0;
-    MemeInteger_t pos = 0;
-
-    if (!_buf) {
-        return pos;
-    }
+    const MemeInteger_t total = _len;
+    if (!_buf)
+        return 0;
 
     while (_len > 0) {
-        byteSize = mmutf_u8rune_valid(_buf, _len);
-        if (byteSize == -1) {
-            break;
+        if (*_buf < 0x80) {
+            /* Probe only at the start of an ASCII run. Load complete blocks
+             * with memcpy so views need neither alignment nor padding. */
+            while (_len >= 16) {
+                uint64_t words[2];
+                memcpy(words, _buf, sizeof(words));
+                if ((words[0] | words[1]) & UINT64_C(0x8080808080808080))
+                    break;
+                _buf += 16;
+                _len -= 16;
+            }
+            /* Stop at the first high bit. Embedded NUL is valid ASCII. */
+            while (_len > 0 && *_buf < 0x80) {
+                ++_buf;
+                --_len;
+            }
+        } else {
+            const int width = mmutf_impl_multibyte_width(_buf, _len);
+            if (width < 0)
+                break;
+            _buf += width;
+            _len -= width;
         }
-        _buf += byteSize;
-        _len -= byteSize;
-        pos  += byteSize;
     }
-
-    return pos;
+    return total - _len;
 }
 
 inline MemeInteger_t

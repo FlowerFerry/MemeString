@@ -40,71 +40,11 @@ mmutf_u8rune_char_size(uint8_t _ch)
 MEME_EXTERN_C MEME_API int MEME_STDCALL
 mmutf_u8rune_valid(const MemeByte_t* _buf, MemeInteger_t _len)
 {
-    uint8_t ch0;
-
-    if (_len < 1)
-        return -1;
-
-    ch0 = _buf[0];
-
-    if (ch0 < 0x80) {   // 0XXXXXXX
-        return 1;
+    if (_len > 0) {
+        if (_buf[0] < 0x80)
+            return 1;
+        return mmutf_impl_multibyte_width(_buf, _len);
     }
-
-    if (ch0 < 0xC0)
-        return -1;
-
-    if (ch0 < 0xE0) {   // 110XXXXX 10XXXXXX
-        if (_len < 2)
-            return -1;
-        if (_buf[1] >> 6 != 2)
-            return -1;
-
-        return 2;
-    }
-
-    if (ch0 < 0xF0) {   // 1110XXXX 10XXXXXX 10XXXXXX
-        if (_len < 3)
-            return -1;
-        if (_buf[1] >> 6 != 2) return -1;
-        if (_buf[2] >> 6 != 2) return -1;
-
-        return 3;
-    }
-
-    if (ch0 < 0xF8) {   // 11110XXX 10XXXXXX 10XXXXXX 10XXXXXX
-        if (_len < 4)
-            return -1;
-        if (_buf[1] >> 6 != 2) return -1;
-        if (_buf[2] >> 6 != 2) return -1;
-        if (_buf[3] >> 6 != 2) return -1;
-
-        return 4;
-    }
-
-    if (ch0 < 0xFC) {   // 111110XX 10XXXXXX 10XXXXXX 10XXXXXX 10XXXXXX
-        if (_len < 5)
-            return -1;
-        if (_buf[1] >> 6 != 2) return -1;
-        if (_buf[2] >> 6 != 2) return -1;
-        if (_buf[3] >> 6 != 2) return -1;
-        if (_buf[4] >> 6 != 2) return -1;
-
-        return 5;
-    }
-
-    if (ch0 < 0xFE) {   // 1111110X 10XXXXXX 10XXXXXX 10XXXXXX 10XXXXXX 10XXXXXX
-        if (_len < 6)
-            return -1;
-        if (_buf[1] >> 6 != 2) return -1;
-        if (_buf[2] >> 6 != 2) return -1;
-        if (_buf[3] >> 6 != 2) return -1;
-        if (_buf[4] >> 6 != 2) return -1;
-        if (_buf[5] >> 6 != 2) return -1;
-
-        return 6;
-    }
-
     return -1;
 }
 
