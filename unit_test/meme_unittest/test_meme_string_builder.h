@@ -91,6 +91,103 @@ MU_TEST(test_builder_append_other_and_release)
     MemeStringBuilderStack_unInit(&builder, MMSBLDR__OBJ_SIZE);
 }
 
+MU_TEST(test_builder_size_after_mutation)
+{
+    mmsbldrstk_t a, b;
+    mmstrstk_t prefix, invalid = { 0 };
+    int equal = 0;
+    init_cstr(&prefix, "abc");
+    mu_check(MemeStringBuilderStack_init(&a, sizeof(a)) == 0);
+    mu_check(MemeStringBuilder_appendArgByByte(AS_MMBLDR(&a), 'd') == 0);
+    mu_check(MemeStringBuilder_appendArgByByte(AS_MMBLDR(&a), 0) == 0);
+    /* A prepend when the initial two slots are full must only move two parts. */
+    mu_check(MemeStringBuilder_prependArgWithString(AS_MMBLDR(&a), AS_MMSTR_C(&prefix)) == 0);
+    mu_check(MemeStringBuilder_size(AS_MMBLDR_C(&a)) == 5);
+    mu_check(MemeStringBuilder_isEqualWithBytes(AS_MMBLDR_C(&a),
+        (const mmbyte_t*)"abcd", 5, &equal) == 0 && equal);
+
+    mu_check(MemeStringBuilderStack_initByOther(&b, sizeof(b), AS_MMBLDR_C(&a)) == 0);
+    mu_check(MemeStringBuilder_appendArgWithString(AS_MMBLDR(&a), AS_MMSTR_C(&prefix)) == 0);
+    mu_check(MemeStringBuilderStack_swap(&a, &b, sizeof(a)) == 0);
+    mu_check(MemeStringBuilder_size(AS_MMBLDR_C(&a)) == 5);
+    mu_check(MemeStringBuilder_size(AS_MMBLDR_C(&b)) == 8);
+    mu_check(MemeStringBuilderStack_assignByOther(&a, sizeof(a), AS_MMBLDR_C(&b)) == 0);
+    mu_check(MemeStringBuilder_clear(AS_MMBLDR(&b)) == 0);
+    mu_check(MemeStringBuilder_size(AS_MMBLDR_C(&b)) == 0);
+
+    mmsbldrstk_t before = a;
+    mu_check(MemeStringBuilderStack_assignByOther(&a, sizeof(a), AS_MMBLDR_C(&a)) == 0);
+    mu_check(MemeStringBuilder_appendArgWithString(AS_MMBLDR(&a), AS_MMSTR_C(&invalid)) != 0);
+    mu_check(MemeStringBuilder_reserveParts(AS_MMBLDR(&a), INTPTR_MAX) != 0);
+    mu_check(memcmp(&a, &before, sizeof(a)) == 0);
+    mu_check(MemeStringBuilder_size(AS_MMBLDR_C(&a)) == 8);
+    mu_check(MemeStringBuilder_partCount(AS_MMBLDR_C(&a)) == 4);
+    mmstrstk_uninit(&prefix);
+    MemeStringBuilderStack_unInit(&a, sizeof(a));
+    MemeStringBuilderStack_unInit(&b, sizeof(b));
+}
+
+MU_TEST(test_builder_declared_size)
+{
+    mmsbldrstk_t a, b, before;
+    mmstrstk_t out;
+    const size_t short_size = MMSBLDR__OBJ_SIZE - sizeof(mmint_t);
+    memset(&a, 0x5a, sizeof(a));
+    before = a;
+    mu_check(MemeStringBuilderStack_init(&a, short_size) == MGEC__INVAL);
+    mu_check(memcmp(&a, &before, sizeof(a)) == 0);
+
+    mu_check(MemeStringBuilderStack_init(&a, sizeof(a)) == 0);
+    mu_check(MemeStringBuilderStack_init(&b, sizeof(b)) == 0);
+    mu_check(MemeStringBuilder_appendArgByByte(AS_MMBLDR(&a), 'a') == 0);
+    before = a;
+    init_cstr(&out, "out");
+    mu_check(MemeStringBuilderStack_assignByOther(&a, short_size, AS_MMBLDR_C(&b)) == MGEC__INVAL);
+    mu_check(MemeStringBuilderStack_release(&a, short_size, &out, sizeof(out)) == MGEC__INVAL);
+    mu_check(memcmp(&a, &before, sizeof(a)) == 0);
+    mu_check(MemeString_byteSize(AS_MMSTR_C(&out)) == 3);
+    mmstrstk_uninit(&out);
+    MemeStringBuilderStack_unInit(&a, sizeof(a));
+    MemeStringBuilderStack_unInit(&b, sizeof(b));
+}
+
+MU_TEST(test_builder_legacy_size)
+{
+    mmsbldrstk_t a, before;
+    mmstrstk_t out;
+    const size_t word = sizeof(mmint_t);
+    mu_check(MemeStringBuilderStack_init(&a, sizeof(a)) == 0);
+    mu_check(MemeStringBuilder_appendArgByByte(AS_MMBLDR(&a), 'x') == 0);
+    before = a;
+    /* A legacy copy preserved flag_ but zeroed the old out_ slot. */
+    memset(a.byte + 3 * word, 0, word);
+    mu_check(MemeStringBuilder_size(AS_MMBLDR_C(&a)) == 1);
+    a = before;
+    mu_check(MemeStringBuilder_appendArgByByte(AS_MMBLDR(&a), 'y') == 0);
+    /* An older DLL appending to a new builder only updates the vector.
+     * Restore its original metadata without touching parts_ or fmt_. */
+    memcpy(a.byte, before.byte, word);
+    memcpy(a.byte + 3 * word, before.byte + 3 * word, word);
+    before = a;
+    mu_check(MemeStringBuilder_size(AS_MMBLDR_C(&a)) == 2);
+    mu_check(memcmp(&a, &before, sizeof(a)) == 0);
+    mu_check(MemeStringBuilder_appendArgByByte(AS_MMBLDR(&a), 'z') == 0);
+    mu_check(MemeStringBuilder_size(AS_MMBLDR_C(&a)) == 3);
+
+    /* A builder initialized by the previous implementation. */
+    memset(a.byte + 1, 0, word - 1);
+    memset(a.byte + 3 * word, 0, word);
+    before = a;
+    mu_check(MemeStringBuilder_size(AS_MMBLDR_C(&a)) == 3);
+    mu_check(mmstrstk_init(&out) == 0);
+    mu_check(MemeStringBuilder_generate(AS_MMBLDR_C(&a), AS_MMSTR(&out)) == 0);
+    mu_check(memcmp(&a, &before, sizeof(a)) == 0);
+    mu_check(MemeString_byteSize(AS_MMSTR_C(&out)) == 3);
+    mu_check(memcmp(MemeString_byteData(AS_MMSTR_C(&out)), "xyz", 3) == 0);
+    mmstrstk_uninit(&out);
+    MemeStringBuilderStack_unInit(&a, sizeof(a));
+}
+
 MU_TEST_SUITE(test_meme_string_builder)
 {
     MU_RUN_TEST(test_builder_init);
@@ -98,6 +195,9 @@ MU_TEST_SUITE(test_meme_string_builder)
     MU_RUN_TEST(test_builder_is_empty);
     MU_RUN_TEST(test_builder_swap);
     MU_RUN_TEST(test_builder_append_other_and_release);
+    MU_RUN_TEST(test_builder_size_after_mutation);
+    MU_RUN_TEST(test_builder_declared_size);
+    MU_RUN_TEST(test_builder_legacy_size);
 }
 
 #endif // TEST_MEME_STRING_BUILDER_H_INCLUDED

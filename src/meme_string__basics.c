@@ -11,6 +11,7 @@
 
 #include <meme/impl/algorithm.h>
 #include <meme/impl/casefold.h>
+#include <meme/impl/simd/simd.h>
 #include <meme/utf/converter.h>
 #include <mego/predef/symbol/likely.h>
 #include <mego/predef/endian.h>
@@ -1083,7 +1084,6 @@ MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL
 MemeString_matchCountWithUtf8bytes(
 	MemeString_Const_t _s, MemeInteger_t _offset, const MemeByte_t* _needle, MemeInteger_t _needle_len, MemeFlag_CaseSensitivity_t _cs)
 {
-    //const MemeByte_t* pointer = MemeString_byteData(_s);
     MemeInteger_t count = MemeStringImpl_byteSize(_s);
     MemeInteger_t index = -1;
     MemeInteger_t match_count = 0;
@@ -1092,6 +1092,12 @@ MemeString_matchCountWithUtf8bytes(
         _offset = 0;
     if (_offset >= count)
         return 0;
+    /* Leave user storage on the original path: each lookup invokes the
+     * caller's data callback, including the final unsuccessful lookup. */
+    if (_needle_len == 1 && (_cs & MemeFlag_CaseSensitive) && _needle != NULL
+        && MMSTR__GET_IMPLTYPE(_s) != MemeString_ImplType_user) {
+        return mmsimd_u8_count(MemeStringImpl_byteData(_s) + _offset, count - _offset, *_needle);
+    }
     if (_needle_len < 0)
         _needle_len = strlen((const char*)_needle);
 

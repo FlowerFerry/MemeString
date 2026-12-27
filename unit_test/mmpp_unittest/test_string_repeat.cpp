@@ -82,9 +82,7 @@ TEST_CASE("memepp::string static repeat", "[string]")
     REQUIRE(memepp::string::repeat("Ab", -1) == "");
     REQUIRE(memepp::string::repeat("Ab", static_cast<memepp::string::size_type>(-100)) == "");
 
-    // repeat always goes through MemeVariableBuffer, whose releaseToString
-    // promotes medium storage to large by design — so a 50-byte result is
-    // large, never medium. Covers the mid-size range between small and large.
+    // Repeat preserves the historical promotion to shared storage above SSO.
     auto medium_str = memepp::string::repeat("12345", 10); // 50 chars
     REQUIRE(medium_str.size() == 50);
     REQUIRE(medium_str.storage_type() == memepp::string_storage_t::large);
@@ -94,6 +92,72 @@ TEST_CASE("memepp::string static repeat", "[string]")
     auto mb_str = memepp::string::repeat("\xe4\xbd\xa0\xe5\xa5\xbd", 3); // "你好" = 6 bytes, result = 18 bytes
     REQUIRE(mb_str.size() == 18);
     REQUIRE(mb_str == "\xe4\xbd\xa0\xe5\xa5\xbd\xe4\xbd\xa0\xe5\xa5\xbd\xe4\xbd\xa0\xe5\xa5\xbd");
+}
+
+TEST_CASE("Repeat fills the exact byte range across storage boundaries", "[string][repeat]")
+{
+    const mmint_t limit = MemeStringOption_getStorageSmallLimit();
+    const mmint_t counts[] = { 1, 3, 7, limit - 1, limit, limit + 1, 63, 65, 4096 };
+    const std::string patterns[] = {
+        std::string(1, '\0'), std::string(1, '\xff'), std::string("a\0b\0\0", 5)
+    };
+    for (const auto& pattern : patterns) {
+        for (const auto count : counts) {
+            INFO("pattern size " << pattern.size() << ", count " << count);
+            std::string expected;
+            for (mmint_t i = 0; i < count; ++i)
+                expected += pattern;
+            auto result = memepp::string::repeat(
+                memepp::string_view(pattern.data(), static_cast<mmint_t>(pattern.size())), count);
+            REQUIRE(result.size() == static_cast<mmint_t>(expected.size()));
+            CHECK(std::memcmp(result.data(), expected.data(), expected.size()) == 0);
+            CHECK(result.data()[result.size()] == '\0');
+            CHECK(result.storage_type() == (result.size() <= limit
+                ? memepp::string_storage_t::small : memepp::string_storage_t::large));
+        }
+    }
+}
+
+TEST_CASE("Repeat checks size before allocating and leaves valid output empty on failure",
+          "[string][repeat]")
+{
+    mmstrstk_t out;
+    const auto str = reinterpret_cast<mmstr_cptr_t>(&out);
+    REQUIRE(MemeStringStack_getRepeat_v2(&out, MMSTR__OBJ_SIZE, 32, "ab", -1) == 0);
+    const auto limit = MemeString_maxByteSize(str);
+    REQUIRE(limit < INTPTR_MAX);
+
+    // One byte over the storage limit, then a product that would overflow.
+    REQUIRE(MemeStringStack_getRepeat_v2(&out, 0, limit + 1, "x", 1) == MGEC__2BIG);
+    CHECK(MemeString_byteSize(str) == 0);
+    REQUIRE(MemeStringStack_getRepeat_v2(&out, -1, INTPTR_MAX, "abc", -1) == MGEC__2BIG);
+    CHECK(MemeString_byteSize(str) == 0);
+    REQUIRE(mmstrstk_uninit(&out) == 0);
+
+    REQUIRE(MemeStringStack_getRepeat_v2(&out, MMSTR__OBJ_SIZE, INTPTR_MAX, "", -1) == 0);
+    CHECK(MemeString_byteSize(str) == 0);
+    REQUIRE(MemeStringStack_getRepeat_v2(&out, 0, 3, "xy", -1) == 0);
+    CHECK(std::strcmp(MemeString_cStr(str), "xyxyxy") == 0);
+    REQUIRE(mmstrstk_uninit(&out) == 0);
+}
+
+TEST_CASE("Repeat respects the caller's declared storage size", "[string][repeat]")
+{
+    struct {
+        mmstrstk_t str;
+        mmint_t guard;
+    } out;
+    std::memset(&out, 0x5a, sizeof(out));
+    unsigned char snapshot[sizeof(out)];
+    std::memcpy(snapshot, &out, sizeof(out));
+    REQUIRE(MemeStringStack_getRepeat_v2(&out.str, MMSTR__OBJ_SIZE - 1, 50, "x", 1)
+        == MGEC__INVAL);
+    CHECK(std::memcmp(snapshot, &out, sizeof(out)) == 0);
+    const auto guard = out.guard;
+    REQUIRE(MemeStringStack_getRepeat_v2(&out.str, sizeof(out), 50, "x", 1) == 0);
+    CHECK(out.guard == guard);
+    CHECK(MemeStringStack_objSize(&out.str) == MMSTR__OBJ_SIZE);
+    REQUIRE(mmstrstk_uninit(&out.str) == 0);
 }
 
 TEST_CASE("memepp::string repeat - user storage", "[string]")

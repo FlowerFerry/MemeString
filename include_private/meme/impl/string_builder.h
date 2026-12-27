@@ -40,14 +40,17 @@ typedef struct _MemeStringBuilder_Format_t
 struct _MemeStringBuilder_t 
 {
     mmbyte_t reg_size_;
-    uint16_t flag_;
-    //struct {
-    //    size_t __res__ : (sizeof(size_t) * CHAR_BIT / 2);
-    //    size_t flag_ : (sizeof(size_t) * CHAR_BIT / 2);
-    //};
+    /* Reuse the unused flag/padding in the first word. A count mismatch
+     * (including counts wider than this field) forces a read-only scan. */
+#if INTPTR_MAX == INT32_MAX
+    uint16_t sized_parts_;
+#else
+    uint32_t sized_parts_;
+#endif
     cvector_vector_type(mmsbldr_part_t) parts_;
     mmsbldr_fmt_t* fmt_;
-    mmstr_ptr_t out_;
+    /* Former out_ slot. Older initializers and copies leave it zero. */
+    size_t byte_size_plus_one_;
 };
 
 MEGO__STATIC_ASSERT(
@@ -63,13 +66,6 @@ MemeStringBuilderPart_initByOther(mmsbldr_part_t* _part, const mmsbldr_part_t* _
 
 void 
 MemeStringBuilderPart_unInit(void* _part);
-
-int
-MemeStringBuilderParts_checkInit(mmsbldr_part_t** _parts);
-
-
-int
-MemeStringBuilderFormat_init(mmsbldr_fmt_t** _fmt);
 
 int
 MemeStringBuilderFormat_initByOther(mmsbldr_fmt_t** _fmt, const mmsbldr_fmt_t* _other);

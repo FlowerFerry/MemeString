@@ -571,6 +571,73 @@ TEST_CASE("memepp::string_builder size sums all parts", "[string_builder]")
     REQUIRE(b.part_count() == 2);
 }
 
+TEST_CASE("memepp::string_builder each prefix has its exact byte length", "[string_builder]")
+{
+    const memepp::string a("a"), bb("bb");
+    memepp::string_builder b;
+    b.reserve_parts(16385);
+    std::string expected;
+    for (int i = 0; i < 16384; ++i) {
+        b += (i % 2 ? bb : a);
+        expected += (i % 2 ? "bb" : "a");
+        if (b.size() != static_cast<mmint_t>(expected.size()))
+            FAIL("incorrect byte length at prefix " << i + 1);
+    }
+    REQUIRE(b.part_count() == 16384);
+    const auto result = b.release();
+    REQUIRE(result.size() == static_cast<mmint_t>(expected.size()));
+    REQUIRE(std::memcmp(result.data(), expected.data(), expected.size()) == 0);
+    REQUIRE(b.size() == 0);
+}
+
+TEST_CASE("memepp::string_builder size uses user storage length without callbacks", "[string_builder]")
+{
+    struct Source {
+        std::string bytes = std::string(128, 's');
+        mutable int reads = 0;
+        mutable int lengths = 0;
+        int releases = 0;
+    } src;
+    mmstrstk_t handle;
+    REQUIRE(MemeStringStack_initTakeOverUserObject(&handle, sizeof(handle), &src,
+        [](void* p) { ++static_cast<Source*>(p)->releases; },
+        [](const void* p) {
+            auto& s = *static_cast<const Source*>(p);
+            ++s.reads;
+            return s.bytes.c_str();
+        },
+        [](const void* p) {
+            auto& s = *static_cast<const Source*>(p);
+            ++s.lengths;
+            return s.bytes.size();
+        }) == 0);
+    {
+        memepp::string_builder b;
+        b += memepp::string(handle);
+        // A zero size means the destination already owns a reference.
+        mmsbldrstk_t other;
+        REQUIRE(MemeStringBuilderStack_init(&other, sizeof(other)) == 0);
+        REQUIRE(MemeStringBuilder_appendArgByByte(reinterpret_cast<mmsbldr_ptr_t>(&other), 'x') == 0);
+        REQUIRE(MemeStringBuilderStack_release(&other, sizeof(other), &handle, 0) == 0);
+        REQUIRE(src.releases == 0);
+        REQUIRE(MemeString_byteSize(reinterpret_cast<mmstr_cptr_t>(&handle)) == 1);
+        REQUIRE(MemeStringBuilder_size(reinterpret_cast<mmsbldr_cptr_t>(&other)) == 0);
+        REQUIRE(MemeStringBuilderStack_unInit(&other, sizeof(other)) == 0);
+        REQUIRE(MemeStringStack_unInit(&handle, sizeof(handle)) == 0);
+        const auto copy = b;
+        b += '!';
+        REQUIRE(copy.size() == 128);
+        REQUIRE(b.size() == 129);
+        REQUIRE(src.lengths == 1);
+        REQUIRE(src.reads == 0);
+        b.clear();
+        REQUIRE(src.releases == 0);
+        REQUIRE(copy.generate().size() == 128);
+        REQUIRE(src.reads == 1);
+    }
+    REQUIRE(src.releases == 1);
+}
+
 TEST_CASE("memepp::string_builder size UTF-8 multibyte", "[string_builder]")
 {
     // hex escapes: fixed UTF-8 bytes (ni hao), independent of the

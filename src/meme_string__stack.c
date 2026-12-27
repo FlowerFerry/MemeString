@@ -1865,85 +1865,72 @@ MEME_EXTERN_C MEME_API mmsstk_t MEME_STDCALL MemeStringStack_getRepeat(
  //   return stack;
 }
 
-/**
- * @brief Construct a string by repeating a byte sequence a given number of times.
- *
- * Implementation steps:
- *  1. Assert @p _out is non-NULL.
- *  2. If @p _obj_size is non-positive, read the actual object size from
- *     @p _out's internal metadata (MemeStringStack_regSize() × sizeof(mmint_t))
- *     and uninitialize @p _out via @c mmstrstk_uninit_v0().
- *  3. Initialize a stack-local @c mmvbstk_t variable buffer @c vb via
- *     MemeVariableBufferStack_init().  On failure, initialize @p _out to an
- *     empty string and return the error.
- *  4. If @p _in_len < 0, resolve it once via @c strlen(@p _in) (or 0 if
- *     @p _in is @c NULL) before entering the loop.
- *  5. Loop @p _count times (skipped entirely when @p _count ≤ 0):
- *     each iteration calls MemeVariableBuffer_appendWithBytes() with
- *     (@p _in, @p _in_len).  On any append failure, initialize @p _out to
- *     an empty string, uninitialize @c vb, and return the error.
- *  5. Call MemeVariableBuffer_releaseToString() to move the accumulated
- *     content from @c vb into @p _out without copying heap data.  On failure,
- *     initialize @p _out to an empty string, uninitialize @c vb, and return
- *     the error.
- *  6. Uninitialize @c vb (now empty after the move) and return @c 0.
- *
- * @note Negative @p _in_len is resolved to @c strlen(@p _in) once before
- *       the loop, so callers may pass @c -1 for NUL-terminated strings.
- *
- * @note Every failure path calls @c mmstrstk_init_v0() before returning,
- *       so @p _out is always left in a valid, empty-initialized state.
- *
- * @param[out] _out      Receives the result.  Always valid on return.
- * @param[in]  _obj_size Object byte size of @p _out, or non-positive if
- *                       @p _out is already initialized.
- * @param[in]  _count    Repeat count.  ≤ 0 yields an empty string.
- * @param[in]  _in       Byte sequence to repeat.
- * @param[in]  _in_len   Byte length of @p _in per repetition.
- *
- * @return @c 0 on success, or a non-zero error code on failure.
- */
 MEME_EXTERN_C MEME_API mgec_t
 MEME_STDCALL MemeStringStack_getRepeat_v2(
 	mmstrstk_t* _out, mmint_t _obj_size, mmint_t _count, const char* _in, mmint_t _in_len)
 {
-	mgec_t result = 0;
-	mmvbstk_t vb;
+	mmbyte_t small[MMSTR__GET_SMALL_BUF_MAX_SIZE];
+	mmbyte_t* dst;
+	size_t len, total;
+	mgec_t result;
 
 	assert(_out != NULL && "MemeStringStack_getRepeat_v2");
 
 	if (_obj_size <= 0) {
-		_obj_size = MemeStringStack_regSize(_out) * sizeof(mmint_t);
-		mmstrstk_uninit_v0(_out, _obj_size);
-	}
-
-	result = (mgec_t)MemeVariableBufferStack_init(&vb, MMSTR__OBJ_SIZE);
-	if (result) {
-		mmstrstk_init_v0(_out, _obj_size);
-		return result;
-	}
-
-	if (_in_len < 0)
-		_in_len = _in ? (mmint_t)strlen(_in) : 0;
-
-	for (; _count > 0; --_count) {
-		result = (mgec_t)MemeVariableBuffer_appendWithBytes((mmvb_ptr_t)&vb, (const mmbyte_t*)_in, _in_len);
-		if (result) {
-			mmstrstk_init_v0(_out, _obj_size);
-			MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
+		result = mmstrstk_uninit(_out);
+		if (result)
 			return result;
+	}
+	else if (MEGO_SYMBOL__UNLIKELY(MemeStringImpl_checkDeclaredObjSize((size_t)_obj_size))) {
+		return MGEC__INVAL;
+	}
+
+	if (_count <= 0 || !_in)
+		return mmstrstk_init(_out);
+	len = _in_len < 0 ? strlen(_in) : (size_t)_in_len;
+	if (len == 0)
+		return mmstrstk_init(_out);
+
+	/* The size bitfield limit also leaves room for the terminating byte. */
+	if (MEGO_SYMBOL__UNLIKELY((size_t)_count > MMSTR__MAX_BYTE_SIZE / len)) {
+		mmstrstk_init(_out);
+		return MGEC__2BIG;
+	}
+	total = (size_t)_count * len;
+	dst = total <= sizeof(small) ? small : (mmbyte_t*)mmmem_malloc(total + 1);
+	if (MEGO_SYMBOL__UNLIKELY(!dst)) {
+		mmstrstk_init(_out);
+		return MGEC__NOMEM;
+	}
+
+	if (len == 1) {
+		memset(dst, (unsigned char)*_in, total);
+	}
+	else {
+		size_t written = len;
+		memcpy(dst, _in, len);
+		while (written < total) {
+			/* Copy at most the initialized prefix so the ranges never overlap. */
+			size_t remaining = total - written;
+			size_t chunk = written < remaining ? written : remaining;
+			memcpy(dst + written, dst, chunk);
+			written += chunk;
 		}
 	}
 
-	result = (mgec_t)MemeVariableBufferImpl_releaseToStringExact((mmvb_ptr_t)&vb, _out, _obj_size);
-	if (result) {
-		mmstrstk_init_v0(_out, _obj_size);
-		MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
-		return result;
-	}
+	/* Match releaseToStringExact: preserve trailing zeros and promote every
+	 * non-inline result to shared storage, even below the medium limit. */
+	if (dst == small)
+		return MemeStringSmall_initByU8bytes((MemeStringSmall_t*)_out, small, total);
 
-	MemeVariableBufferStack_unInit(&vb, MMSTR__OBJ_SIZE);
-	return 0;
+	dst[total] = '\0';
+	result = MemeStringLarge_initAndTakeover(
+		(MemeStringLarge_t*)_out, dst, (mmint_t)(total + 1), 0, (mmint_t)total);
+	if (MEGO_SYMBOL__UNLIKELY(result)) {
+		mmmem_free(dst);
+		mmstrstk_init(_out);
+	}
+	return result;
 }
 
 MEME_EXTERN_C MEME_API mmsstk_t MEME_STDCALL MemeStringStack_replace(

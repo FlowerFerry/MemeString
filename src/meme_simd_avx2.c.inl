@@ -1867,6 +1867,42 @@ mmint_t mmsimd_avx2_u8_find(const uint8_t* _buf, mmint_t _len, uint8_t _val)
     return mmsimd_avx2_i8_find((const int8_t*)_buf, _len, (int8_t)_val);
 }
 
+/* Count complete vectors only. A match is 0xff, so subtracting it adds
+ * one to the byte lane. Reduce at most 255 vectors at once to prevent wrap.
+ * Both empty and dense blocks take the same path without requiring POPCNT. */
+MG_SYM__TARGET_AVX2
+static mmint_t mmsimd_avx2_u8_count_blocks(const uint8_t* _buf, mmint_t _blocks, uint8_t _val)
+{
+    const __m256i key = _mm256_set1_epi8((char)_val);
+    const __m256i zero = _mm256_setzero_si256();
+    __m256i total = zero;
+    while (_blocks > 0) {
+        mmint_t n = _blocks < 255 ? _blocks : 255;
+        __m256i a = zero, b = zero;
+        _blocks -= n;
+        for (; n >= 2; n -= 2, _buf += 64) {
+            const __m256i x = _mm256_loadu_si256((const __m256i*)_buf);
+            const __m256i y = _mm256_loadu_si256((const __m256i*)(_buf + 32));
+            a = _mm256_sub_epi8(a, _mm256_cmpeq_epi8(x, key));
+            b = _mm256_sub_epi8(b, _mm256_cmpeq_epi8(y, key));
+        }
+        if (n) {
+            const __m256i x = _mm256_loadu_si256((const __m256i*)_buf);
+            a = _mm256_sub_epi8(a, _mm256_cmpeq_epi8(x, key));
+            _buf += 32;
+        }
+        total = _mm256_add_epi64(total, _mm256_sad_epu8(_mm256_add_epi8(a, b), zero));
+    }
+
+    __m128i sum = _mm_add_epi64(_mm256_castsi256_si128(total), _mm256_extracti128_si256(total, 1));
+    sum = _mm_add_epi64(sum, _mm_srli_si128(sum, 8));
+#if INTPTR_MAX == INT64_MAX
+    return (mmint_t)_mm_cvtsi128_si64(sum);
+#else
+    return (mmint_t)_mm_cvtsi128_si32(sum);
+#endif
+}
+
 /* Two-key variant: finds the lowest index where _buf[i] is _v1 or _v2.
  * Both comparisons are fused into one movemask so only a single
  * vector-to-GPR transfer happens per block. */

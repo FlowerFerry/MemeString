@@ -1290,66 +1290,44 @@ MEME_STDCALL MemeStringStack_getRepeat(
 /**
  * @brief Construct a string by repeating a byte sequence a given number of times.
  *
- * Appends the byte sequence [@p _in, @p _in + @p _in_len) to an internal
- * variable buffer @p _count times, then transfers the accumulated content to
- * @p _out with its exact byte length preserved (including trailing NUL bytes;
- * a move, not a copy).
- *
- * @par Zero or negative repeat count
- * If @p _count is zero or negative the append loop is never entered.
- * @p _out is initialized to an empty string and @c 0 is returned.
- *
- * @par Input-length semantics
- * If @p _in_len is negative, the function calls @c strlen(@p _in) once before
- * the repeat loop (yielding 0 when @p _in is @c NULL) so callers may
- * conveniently pass @c -1 for NUL-terminated strings.
- * If @p _in_len is zero, no bytes are appended and @p _out is an empty string.
- * If @p _in_len is positive, exactly that many bytes are appended per repetition.
- *
- * @par Null input pointer
- * @p _in may be @c NULL when @p _count ≤ 0, @p _in_len == 0, or
- * @p _in_len < 0 (the negative-length path guards the @c strlen() call).
+ * Repeats the exact byte range, including any trailing NUL bytes, and adds
+ * a separate NUL terminator. Results that fit inline use small storage.
+ * Longer results use shared large storage. An empty range, a null input
+ * pointer or a non-positive count produces an empty string.
  *
  * @par Initialization contract for @p _out
  * The @p _obj_size parameter controls how @p _out is treated on entry:
  * - <b>Positive value</b> – @p _out is treated as <em>uninitialized</em> raw
- *   storage.  @p _obj_size must equal the byte size of the @c mmstrstk_t
- *   object (typically the macro @c MMSTR__OBJ_SIZE).
+ *   storage. Pass @c MMSTR__OBJ_SIZE or a supported larger object size.
+ *   Extra space beyond this build's footprint is left untouched.
  * - <b>Non-positive value (≤ 0)</b> – @p _out is treated as <em>already
- *   initialized</em>.  The function reads the object size from @p _out's
- *   internal metadata and uninitializes it before building the result.
+ *   initialized</em>. The function checks its footprint and uninitializes
+ *   it before building the result. The input bytes must remain valid
+ *   after this operation.
  *   Passing a non-positive value when @p _out is not actually initialized
  *   leads to undefined behaviour.
  *
  * @par Error handling and state after failure
- * Every failure path explicitly calls @c mmstrstk_init_v0() on @p _out before
- * returning.  Therefore on failure @p _out is always left in a <b>valid,
- * empty-initialized</b> state and callers may safely call
- * MemeStringStack_unInit() on it unconditionally.  Possible failures:
- * - Internal variable-buffer initialization fails.
- * - Any MemeVariableBuffer_appendWithBytes() call during the repeat loop fails
- *   (e.g. allocation failure for a large total length).
- * - The final buffer transfer fails after the loop.
+ * An invalid declared size (@c MGEC__INVAL) or an incompatible footprint
+ * (@c MGEC__OPNOTSUPP) leaves the destination untouched. For valid output
+ * storage, a result exceeding the maximum string size (@c MGEC__2BIG) or
+ * allocation failure (@c MGEC__NOMEM) leaves an initialized empty string.
  *
  * @param[out] _out      Receives the repeated string.  See the initialization
- *                       contract above.  Always left in a valid initialized
- *                       state on return (empty string on failure).
+ *                       contract above.
  *                       Must not be @c NULL (enforced by assert).
  * @param[in]  _obj_size Byte size of the @p _out object
  *                       (e.g. @c MMSTR__OBJ_SIZE), or any non-positive value
  *                       if @p _out is already initialized.
  * @param[in]  _count    Number of times to repeat @p _in.  Values ≤ 0
  *                       produce an empty string.
- * @param[in]  _in       Pointer to the byte sequence to repeat.  May be
- *                       @c NULL when @p _count ≤ 0, @p _in_len == 0, or
- *                       @p _in_len < 0 (NULL is guarded before strlen()).
- * @param[in]  _in_len   Number of bytes in @p _in to append per repetition.
+ * @param[in]  _in       Pointer to the byte sequence to repeat, or @c NULL.
+ * @param[in]  _in_len   Number of bytes in @p _in per repetition.
  *                       Pass @c 0 to produce an empty string.  A negative
  *                       value delegates length computation to
- *                       @c strlen() once before the repeat loop.
+ *                       @c strlen() once for a non-null input.
  *
  * @return @c 0 on success, or a non-zero @c mgec_t error code on failure.
- *         @p _out is always left initialized (empty) on failure.
  *
  * @note This function supersedes the deprecated MemeStringStack_getRepeat(),
  *       which returns the result by value and may cause ABI issues.
@@ -1363,7 +1341,6 @@ MEME_STDCALL MemeStringStack_getRepeat(
  * @endcode
  *
  * @see MemeStringStack_getRepeat        Deprecated predecessor (by-value return).
- * @see MemeVariableBuffer_appendWithBytes  Append primitive used in the loop.
  * @see MMSTR__OBJ_SIZE                  Canonical macro for the object byte size.
  */
 MEME_API mgec_t

@@ -36,24 +36,77 @@ void MemeStringBuilderPart_unInit(void* _part)
     mmstrstk_uninit_v0(&part->str, MMSTR__OBJ_SIZE);
 }
 
-int MemeStringBuilderParts_checkInit(mmsbldr_part_t** _part)
+/* cvector_grow assumes successful allocation. Keep its layout and growth
+ * policy, but commit a new pointer only after the allocation succeeds. */
+static int MemeStringBuilderParts_reserve(mmsbldr_part_t** _parts, size_t capacity)
 {
-    int result = 0;
-    if (*_part == NULL) {
-        cvector_reserve(*_part, 2);
-        cvector_set_elem_destructor(*_part, MemeStringBuilderPart_unInit);
+    const size_t header = sizeof(cvector_elem_destructor_t) + 2 * sizeof(size_t);
+    const int init = *_parts == NULL;
+    if (capacity <= cvector_capacity(*_parts))
+        return 0;
+    if (capacity > (SIZE_MAX - header) / sizeof(**_parts))
+        return MGEC__2BIG;
+
+    const size_t bytes = header + capacity * sizeof(**_parts);
+    unsigned char* mem = init ? mmsmem_malloc(bytes)
+        : mmsmem_realloc((unsigned char*)*_parts - header, bytes);
+    if (!mem)
+        return MGEC__NOMEM;
+
+    *_parts = (mmsbldr_part_t*)(mem + header);
+    cvector_set_capacity(*_parts, capacity);
+    if (init) {
+        cvector_set_size(*_parts, 0);
+        cvector_set_elem_destructor(*_parts, MemeStringBuilderPart_unInit);
     }
-    if (*_part == NULL) {
-        result = (MGEC__NOMEM);
-    }
-    return result;
+    return 0;
 }
 
-int
-MemeStringBuilderFormat_init(mmsbldr_fmt_t** _fmt)
+static int MemeStringBuilder_hasByteSize(mmsbldr_cptr_t builder, size_t count)
 {
-    // nothing to do
+    /* Old initializers zeroed out_, and an old DLL can add parts without
+     * updating the stored size. Never repair metadata from a const query. */
+    return builder->reg_size_ == MMSBLDR__OBJ_REG_SIZE &&
+        builder->byte_size_plus_one_ && builder->sized_parts_ == count && !builder->fmt_;
+}
+
+/* Takes ownership of part even on failure. All storage tiers, including
+ * user and view, hold a byte length snapshot in the stored string handle. */
+static int MemeStringBuilder_addPart(mmsbldr_t builder, mmsbldr_part_t* part, int prepend)
+{
+    const size_t count = cvector_size(builder->parts_);
+    const size_t capacity = cvector_capacity(builder->parts_);
+    if (capacity <= count + prepend) {
+        int result = MemeStringBuilderParts_reserve(&builder->parts_, cvector_compute_next_grow(capacity));
+        if (result) {
+            MemeStringBuilderPart_unInit(part);
+            return result;
+        }
+    }
+    /* cvector_insert also moves an unused slot, which may be out of bounds. */
+    if (prepend && count)
+        memmove(builder->parts_ + 1, builder->parts_, count * sizeof(*part));
+    builder->parts_[prepend ? 0 : count] = *part;
+    cvector_set_size(builder->parts_, count + 1);
+
+    if (MemeStringBuilder_hasByteSize(builder, count)) {
+        const size_t bytes = (size_t)MemeStringImpl_byteSize((mmstr_cptr_t)&part->str);
+        builder->byte_size_plus_one_ = bytes > SIZE_MAX - builder->byte_size_plus_one_
+            ? 0 : builder->byte_size_plus_one_ + bytes;
+        ++builder->sized_parts_;
+    }
     return 0;
+}
+
+static size_t MemeStringBuilder_byteSize(mmsbldr_cptr_t builder)
+{
+    const size_t count = cvector_size(builder->parts_);
+    if (MemeStringBuilder_hasByteSize(builder, count))
+        return builder->byte_size_plus_one_ - 1;
+    size_t bytes = 0;
+    for (size_t i = 0; i < count; ++i)
+        bytes += MemeStringImpl_byteSize((mmstr_cptr_t)&builder->parts_[i].str);
+    return bytes;
 }
 
 int
@@ -98,16 +151,10 @@ MemeStringBuilderFormat_unInit(mmsbldr_fmt_t** _fmt)
 int
 MemeStringBuilder_generateWithParts(mmsbldr_cptr_t _builder, mmstr_ptr_t _out)
 {
-    size_t totalSize = 0;
+    size_t totalSize = MemeStringBuilder_byteSize(_builder);
     int result = 0;
     mmvbstk_t vb;
     mmvb_t vbp = (mmvb_t)&vb;
-    
-    for (size_t index = 0; index < cvector_size(_builder->parts_); ++index)
-    {
-        mms_t sp = (mms_t)&(_builder->parts_[index].str);
-        totalSize += MemeStringImpl_byteSize(sp);
-    }
     
     totalSize = (totalSize % sizeof(size_t) == 0) ? totalSize : 
         (totalSize + sizeof(size_t) - (totalSize % sizeof(size_t))); 
@@ -138,27 +185,21 @@ MemeStringBuilder_generateWithParts(mmsbldr_cptr_t _builder, mmstr_ptr_t _out)
     return result;
 }
 
+static int MemeStringBuilder_initParts(mmsbldr_ptr_t builder, size_t size, size_t count)
+{
+    if (size < MMSBLDR__OBJ_SIZE)
+        return MGEC__INVAL;
+    memset(builder, 0, size);
+    builder->reg_size_ = (mmbyte_t)(size / sizeof(mmint_t));
+    builder->byte_size_plus_one_ = 1;
+    return MemeStringBuilderParts_reserve(&builder->parts_, count < 2 ? 2 : count);
+}
+
 MEME_EXTERN_C MEME_API int MEME_STDCALL
 MemeStringBuilderStack_init(MemeStringBuilderStack_t* _builder, size_t _builder_size)
 {
-    mgec_t result = 0;
-
-    mmsbldr_t builder = (mmsbldr_t)_builder;
-
     assert(_builder != NULL && MemeStringBuilderStack_init);
-
-    memset(builder, 0 , _builder_size);
-    builder->reg_size_ = (mmbyte_t)(_builder_size / sizeof(mmint_t));
-
-    result = MemeStringBuilderFormat_init(&(builder->fmt_));
-    if (result != 0)
-        return result;
-    result = MemeStringBuilderParts_checkInit(&builder->parts_);
-    if (result != 0)
-    {
-        MemeStringBuilderFormat_unInit(&(builder->fmt_));
-    }
-    return result;
+    return MemeStringBuilder_initParts((mmsbldr_ptr_t)_builder, _builder_size, 0);
 }
 
 MEME_EXTERN_C MEME_API int MEME_STDCALL
@@ -170,40 +211,35 @@ MemeStringBuilderStack_initByOther(
 
     assert(_builder != NULL && MemeStringBuilderStack_initByOther);
     assert(_other != NULL && MemeStringBuilderStack_initByOther);
-    
-    result = MemeStringBuilderStack_init(_builder, _builder_size);
+
+    if (builder == _other)
+        return MGEC__CANCELED;
+    const size_t count = cvector_size(_other->parts_);
+    result = MemeStringBuilder_initParts(builder, _builder_size, count);
     if (result != 0)
         return result;
     
-    builder->reg_size_ = (mmbyte_t)(_builder_size / sizeof(mmint_t));
-    builder->flag_ = _other->flag_;
-
-    //if (_other->out_) {
-    //    result = MemeString_create(&builder->out_);
-    //    if (result != 0)
-    //        return result;
-    //    result = MemeStringStack_assign(
-    //        (mmsstk_t*)builder->out_, MMS__OBJECT_SIZE, _other->out_);
-    //    if (result != 0)
-    //        return result;
-    //}
-
     if (_other->fmt_) {
         result = MemeStringBuilderFormat_initByOther(&(builder->fmt_), _other->fmt_);
         if (result != 0)
-            return result;
+            goto fail;
     }
 
-    for (size_t index = 0; index < cvector_size(_other->parts_); ++index)
-    {
-        mmsbldr_part_t part;
-        result = MemeStringBuilderPart_initByOther(&part, &(_other->parts_[index]));
+    /* Copy directly into the final slots. Only constructed parts need cleanup. */
+    for (size_t index = 0; index < count; ++index) {
+        result = MemeStringBuilderPart_initByOther(&builder->parts_[index], &_other->parts_[index]);
         if (result != 0)
-            return result;
-        
-        cvector_push_back(builder->parts_, part);
+            goto fail;
+        cvector_set_size(builder->parts_, index + 1);
     }
+    if (MemeStringBuilder_hasByteSize(_other, count)) {
+        builder->sized_parts_ = _other->sized_parts_;
+        builder->byte_size_plus_one_ = _other->byte_size_plus_one_;
+    }
+    return 0;
 
+fail:
+    MemeStringBuilderStack_unInit(_builder, _builder_size);
     return result;
 }
 
@@ -215,11 +251,6 @@ MemeStringBuilderStack_unInit(MemeStringBuilderStack_t* _builder, size_t _builde
 
     assert(_builder != NULL && MemeStringBuilderStack_unInit);
 
-    //if (builder->out_ != NULL) {
-    //    MemeStringBuilder_generate(builder, builder->out_);
-    //    MemeString_destroy(&builder->out_);
-    //}
-    
     if (builder->parts_ != NULL) {
         cvector_free(builder->parts_);
         builder->parts_ = NULL;
@@ -238,6 +269,10 @@ MemeStringBuilderStack_assignByOther(
     assert(_builder != NULL && MemeStringBuilderStack_assignByOther);
     assert(_other != NULL && MemeStringBuilderStack_assignByOther);
 
+    if (_builder_size < MMSBLDR__OBJ_SIZE)
+        return MGEC__INVAL;
+    if ((mmsbldr_cptr_t)_builder == _other)
+        return 0;
     result = MemeStringBuilderStack_unInit(_builder, _builder_size);
     if (result != 0)
         return result;
@@ -283,55 +318,54 @@ MemeStringBuilder_generate(mmsbldr_const_t _builder, mms_t _out)
     }
 }
 
+static int MemeStringBuilder_addString(mmsbldr_t builder, mms_const_t arg, int prepend)
+{
+    mmsbldr_part_t part;
+    /* These two assign paths copy the handle as-is. In particular a view
+     * stays borrowed, whereas initByOther would materialize its bytes. */
+    if (arg && !MemeStringImpl_checkObjFootprint(arg) &&
+        (MMSTR__GET_IMPLTYPE(arg) == MemeString_ImplType_small ||
+         MMSTR__GET_IMPLTYPE(arg) == MemeString_ImplType_view)) {
+        memcpy(&part.str, arg, sizeof(part.str));
+    } else {
+        int result = MemeStringBuilderPart_init(&part);
+        if (result != 0)
+            return result;
+        result = MemeStringStack_assign(&part.str, MMS__OBJECT_SIZE, arg);
+        if (result != 0) {
+            MemeStringBuilderPart_unInit(&part);
+            return result;
+        }
+    }
+    return MemeStringBuilder_addPart(builder, &part, prepend);
+}
+
 MEME_EXTERN_C MEME_API int MEME_STDCALL
 MemeStringBuilder_appendArgWithString(mmsbldr_t _builder, mms_const_t _arg)
 {
-    int result = 0;
-    mmsbldr_part_t part;
-    result = MemeStringBuilderPart_init(&part);
-    if (result != 0)
-        return result;
-    result = MemeStringStack_assign(&part.str, MMS__OBJECT_SIZE, _arg);
-    if (result != 0) {
-        MemeStringBuilderPart_unInit(&part);
-        return result;
-    }
-    cvector_push_back(_builder->parts_, part);
-    return result;
+    return MemeStringBuilder_addString(_builder, _arg, 0);
 }
 
 MEME_EXTERN_C MEME_API int MEME_STDCALL
 MemeStringBuilder_appendArgByOther(mmsbldr_ptr_t _builder, mmsbldr_cptr_t _other)
 {
-    mgec_t result = 0;
-    mmstrstk_t str;
-    mmstrstk_init_v0(&str, MMSTR__OBJ_SIZE);
-    result = MemeStringBuilder_generate(_other, (mmstr_ptr_t)&str);
+    mmsbldr_part_t part;
+    int result = MemeStringBuilderPart_init(&part);
+    if (result)
+        return result;
+    result = MemeStringBuilder_generate(_other, (mmstr_ptr_t)&part.str);
     if (result) {
-        mmstrstk_uninit_v0(&str, MMSTR__OBJ_SIZE);
+        MemeStringBuilderPart_unInit(&part);
         return result;
     }
-    
-    result = MemeStringBuilder_appendArgWithString(_builder, (mmstr_cptr_t)&str);
-    mmstrstk_uninit_v0(&str, MMSTR__OBJ_SIZE);
-    return result;
+    /* The generated result already owns its storage. */
+    return MemeStringBuilder_addPart(_builder, &part, 0);
 }
 
 MEME_EXTERN_C MEME_API int MEME_STDCALL
 MemeStringBuilder_prependArgWithString(mmsbldr_t _builder, mms_const_t _arg)
 {
-    int result = 0;
-    mmsbldr_part_t part;
-    result = MemeStringBuilderPart_init(&part);
-    if (result != 0)
-        return result;
-    result = MemeStringStack_assign(&part.str, MMS__OBJECT_SIZE, _arg);
-    if (result != 0) {
-        MemeStringBuilderPart_unInit(&part);
-        return result;
-    }
-    cvector_insert(_builder->parts_, 0, part);
-    return result;
+    return MemeStringBuilder_addString(_builder, _arg, 1);
 }
 
 MEME_EXTERN_C MEME_API int MEME_STDCALL
@@ -344,17 +378,11 @@ MemeStringBuilderStack_release(
     assert(_builder != NULL && MemeStringBuilderStack_release);
     assert(_out != NULL && MemeStringBuilderStack_release);
 
-    /*
-     * When _object_size == 0 the caller did not know the stack size;
-     * auto-detect it by reading the built-in size field.  When the
-     * caller passes a non-zero _object_size it already knows the
-     * correct value so we trust it — no override needed.
-     */
-    if (_object_size == 0) {
-		_object_size = MemeStringImpl_objByteSize((mmstr_cptr_t)_out);
-        mmstrstk_uninit_v0(_out, 0);
-	}
-
+    if (_builder_size < MMSBLDR__OBJ_SIZE)
+        return MGEC__INVAL;
+    /* generate resets the initialized destination, including when its
+     * declared size is zero. Uninitializing it here would release it twice. */
+    (void)_object_size;
     result = MemeStringBuilder_generate(
         (mmsbldr_cptr_t)_builder, (mmstr_ptr_t)_out);
     if (result != 0)
@@ -367,12 +395,7 @@ MemeStringBuilderStack_release(
 MEME_EXTERN_C MEME_API mmint_t MEME_STDCALL MemeStringBuilder_size(mmsbldr_cptr_t _builder)
 {
     assert(_builder != NULL && MemeStringBuilder_size); 
-    size_t count = 0;
-    for (size_t index = 0, partCount = cvector_size(_builder->parts_); index < partCount; ++index)
-    {
-        count += MemeStringImpl_byteSize((mmstr_cptr_t)&(_builder->parts_[index].str));
-    }
-    return count;
+    return (mmint_t)MemeStringBuilder_byteSize(_builder);
 }
 
 MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringBuilder_isEmpty(mmsbldr_cptr_t _builder)
@@ -399,18 +422,11 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeStringBuilder_clear(mmsbldr_ptr_t _b
 MEME_EXTERN_C MEME_API int MEME_STDCALL
 MemeStringBuilder_appendArgByByte(mmsbldr_ptr_t _builder, mmbyte_t _byte)
 {
-    int result = 0;
     mmsbldr_part_t part;
-    result = MemeStringBuilderPart_init(&part);
+    int result = MemeStringStack_initByU8bytes(&part.str, MMSTR__OBJ_SIZE, &_byte, 1);
     if (result != 0)
         return result;
-    result = MemeStringStack_initByU8bytes(&part.str, MMSTR__OBJ_SIZE, &_byte, 1);
-    if (result != 0) {
-        MemeStringBuilderPart_unInit(&part);
-        return result;
-    }
-    cvector_push_back(_builder->parts_, part);
-    return result;
+    return MemeStringBuilder_addPart(_builder, &part, 0);
 }
 
 MEME_EXTERN_C MEME_API int MEME_STDCALL
@@ -427,16 +443,25 @@ MemeStringBuilder_appendArgByRune(mmsbldr_ptr_t _builder, const mmrune_t* _rune)
     if (rune_size == 0)
         return 0;
 
-    result = MemeStringBuilderPart_init(&part);
+    result = MemeStringStack_initByU8bytes(&part.str, MMSTR__OBJ_SIZE, MemeRune_data(_rune), rune_size);
     if (result != 0)
         return result;
-    result = MemeStringStack_initByU8bytes(&part.str, MMSTR__OBJ_SIZE, MemeRune_data(_rune), rune_size);
-    if (result != 0) {
-        MemeStringBuilderPart_unInit(&part);
-        return result;
+    return MemeStringBuilder_addPart(_builder, &part, 0);
+}
+
+/* Both comparison entry points check the total length before reading data. */
+static int MemeStringBuilder_partsEqual(mmsbldr_cptr_t builder, const mmbyte_t* bytes)
+{
+    for (size_t i = 0, cnt = cvector_size(builder->parts_); i < cnt; ++i) {
+        mmstr_cptr_t part = (mmstr_cptr_t)&builder->parts_[i].str;
+        const mmint_t len = MemeStringImpl_byteSize(part);
+        if (!len)
+            continue;
+        if (memcmp(MemeStringImpl_byteData(part), bytes, len) != 0)
+            return 0;
+        bytes += len;
     }
-    cvector_push_back(_builder->parts_, part);
-    return result;
+    return 1;
 }
 
 MEME_EXTERN_C MEME_API int MEME_STDCALL
@@ -447,32 +472,9 @@ MemeStringBuilder_isEqualWithString(
     assert(_rhs != NULL && "MemeStringBuilder_isEqualWithString");
     assert(_result != NULL && "MemeStringBuilder_isEqualWithString");
 
-    *_result = 0;
-
-    mmint_t builder_size = MemeStringBuilder_size(_builder);
-    mmint_t rhs_size = MemeStringImpl_byteSize(_rhs);
-    if (builder_size != rhs_size)
-        return 0;
-
-    if (builder_size == 0) {
-        *_result = 1;
-        return 0;
-    }
-
-    const mmbyte_t* rhs_data = MemeStringImpl_byteData(_rhs);
-    mmint_t offset = 0;
-    for (size_t i = 0, cnt = cvector_size(_builder->parts_); i < cnt; ++i)
-    {
-        mmint_t psz = MemeStringImpl_byteSize((mmstr_cptr_t)&_builder->parts_[i].str);
-        if (psz == 0)
-            continue;
-        const mmbyte_t* pdata = MemeStringImpl_byteData((mmstr_cptr_t)&_builder->parts_[i].str);
-        if (memcmp(pdata, rhs_data + offset, psz) != 0)
-            return 0;
-        offset += psz;
-    }
-
-    *_result = 1;
+    const mmint_t len = MemeStringImpl_byteSize(_rhs);
+    *_result = MemeStringBuilder_size(_builder) == len &&
+        (!len || MemeStringBuilder_partsEqual(_builder, MemeStringImpl_byteData(_rhs)));
     return 0;
 }
 
@@ -484,30 +486,8 @@ MemeStringBuilder_isEqualWithBytes(
     assert(_bytes != NULL && "MemeStringBuilder_isEqualWithBytes");
     assert(_result != NULL && "MemeStringBuilder_isEqualWithBytes");
 
-    *_result = 0;
-
-    mmint_t builder_size = MemeStringBuilder_size(_builder);
-    if (builder_size != _len)
-        return 0;
-
-    if (builder_size == 0) {
-        *_result = 1;
-        return 0;
-    }
-
-    mmint_t offset = 0;
-    for (size_t i = 0, cnt = cvector_size(_builder->parts_); i < cnt; ++i)
-    {
-        mmint_t psz = MemeStringImpl_byteSize((mmstr_cptr_t)&_builder->parts_[i].str);
-        if (psz == 0)
-            continue;
-        const mmbyte_t* pdata = MemeStringImpl_byteData((mmstr_cptr_t)&_builder->parts_[i].str);
-        if (memcmp(pdata, _bytes + offset, psz) != 0)
-            return 0;
-        offset += psz;
-    }
-
-    *_result = 1;
+    *_result = MemeStringBuilder_size(_builder) == _len &&
+        (!_len || MemeStringBuilder_partsEqual(_builder, _bytes));
     return 0;
 }
 
@@ -531,6 +511,5 @@ MemeStringBuilder_reserveParts(mmsbldr_ptr_t _builder, mmint_t _count)
     assert(_builder != NULL && MemeStringBuilder_reserveParts);
     if (_count < 0)
         return MGEC__INVAL;
-    cvector_reserve(_builder->parts_, (size_t)_count);
-    return 0;
+    return MemeStringBuilderParts_reserve(&_builder->parts_, (size_t)_count);
 }

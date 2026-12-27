@@ -1067,6 +1067,38 @@ MMSIMD_FIND_FUNC(64, u64, uint64_t)
 //MMSIMD_FIND_FUNC(32, f32, float)
 //MMSIMD_FIND_FUNC(64, f64, double)
 
+mmint_t mmsimd_u8_count(const uint8_t* _in, mmint_t _len, uint8_t _val)
+{
+    mmint_t count = 0;
+#if !MMOPT__SIMD_DISABLED && (MEGO_ARCH__X86 || MEGO_ARCH__X64)
+    /* Reuse the once-selected handler without growing the dispatch tables.
+     * Small inputs skip startup entirely. */
+    if (_len >= 32 && mmsimd_get_best_other8_handler() == mmsimd_get_avx2_other8_handler()) {
+        count = mmsimd_avx2_u8_count_blocks(_in, _len / 32, _val);
+        _in += _len - _len % 32;
+        _len %= 32;
+    }
+#endif
+
+    /* On the portable path skip long empty runs with libc, then count a
+     * small window directly so dense matches do not restart the search. */
+    while (_len > 0) {
+        if (_len >= 64) {
+            const uint8_t* hit = (const uint8_t*)memchr(_in, _val, (size_t)_len);
+            if (!hit)
+                break;
+            _len -= hit - _in;
+            _in = hit;
+        }
+        const mmint_t span = _len < 64 ? _len : 64;
+        for (mmint_t i = 0; i < span; ++i)
+            count += _in[i] == _val;
+        _in += span;
+        _len -= span;
+    }
+    return count;
+}
+
 /* Two-key variant. Not expressed through MMSIMD_FIND_FUNC because that
  * macro emits both _find and _rfind with a single-key signature. */
 MEME_API mmint_t MEME_STDCALL mmsimd_u8_find_dual_val(
