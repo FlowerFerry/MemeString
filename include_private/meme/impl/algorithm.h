@@ -17,17 +17,11 @@ mmint_t MemeImpl_ReverseSearchByViolenceWithSensitivity(
 	mmflag_case_sensit_t _cs
 );
 
-mmint_t MemeImpl_SearchByBoyerMoore
-(
-	const uint8_t* _haystack, mmint_t _haystack_len,
-	const uint8_t* _needle, mmint_t _needle_len
-);
-
-mmint_t MemeImpl_ReverseSearchByBoyerMoore
-(
-	const uint8_t* _haystack, mmint_t _haystack_len,
-	const uint8_t* _needle, mmint_t _needle_len
-);
+/* Explicit-length multi-byte count (m >= 2). Strings count overlaps,
+ * variable buffers resume after the entire match. */
+mmint_t MemeImpl_countMatches(
+    const uint8_t* hay, mmint_t n, const uint8_t* pat, mmint_t m,
+    mmflag_case_sensit_t cs, int overlapping);
 
 mmint_t MemeImpl_SearchByBoyerMooreWithSensitivity
 (
@@ -41,18 +35,6 @@ mmint_t MemeImpl_ReverseSearchByBoyerMooreWithSensitivity
 	const uint8_t* _haystack, mmint_t _haystack_len,
 	const uint8_t* _needle, mmint_t _needle_len,
 	mmflag_case_sensit_t _cs
-);
-
-mmint_t MemeImpl_SearchByBoyerMoore_CaseInsensitive
-(
-	const uint8_t* _haystack, mmint_t _haystack_len,
-	const uint8_t* _needle, mmint_t _needle_len
-);
-
-mmint_t MemeImpl_ReverseSearchByBoyerMoore_CaseInsensitive
-(
-	const uint8_t* _haystack, mmint_t _haystack_len,
-	const uint8_t* _needle, mmint_t _needle_len
 );
 
 
@@ -108,9 +90,4 @@ mmint_t MemeImpl_shortForwardSearch(
     const uint8_t* _needle, mmint_t _needle_len,
     mmflag_case_sensit_t _cs);
 
-
-/* Case-insensitive good-suffix table, shared with meme_searcher.c so the
- * reusable searcher applies exactly the same folding as the BM path. */
-void MemeBoyerMooreCI_makeGoodDelta(
-    MemeInteger_t* _delta2, const uint8_t* _pat, MemeInteger_t _pat_len);
 #endif // !MEME_IMPL_ALGORITHM_H_INCLUDED

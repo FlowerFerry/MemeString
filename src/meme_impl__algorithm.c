@@ -1,6 +1,7 @@
 ﻿
 #include "meme/impl/algorithm.h"
 #include <meme/impl/casefold.h>
+#include <meme/impl/simd/simd.h>
 #include <meme/impl/string.h>
 #include <meme/simd/simd.h>
 #include <mego/predef/charset.h>
@@ -100,38 +101,31 @@ static void __MemeBoyerMoore_computeSuffixes(
 void MemeBoyerMoore_makeGoodDelta(MemeInteger_t* _delta2, const uint8_t* _pat, MemeInteger_t _pat_len)
 {
     MemeInteger_t  small_suff[MEME_IMPL_LOCAL_NEEDLE_MAX];
-    MemeInteger_t  small_bmgs[MEME_IMPL_LOCAL_NEEDLE_MAX];
     MemeInteger_t* suff = small_suff;
-    MemeInteger_t* bmgs = small_bmgs;
     MemeInteger_t  i, j;
 
     if (_pat_len > MEME_IMPL_LOCAL_NEEDLE_MAX)
     {
         suff = __MemeBoyerMoore_allocTables(_pat_len);
-        bmgs = __MemeBoyerMoore_allocTables(_pat_len);
-        if (suff == NULL || bmgs == NULL)
+        if (suff == NULL)
         {
             /* Allocation failure: fall back to the always-correct naive
              * construction so callers never receive an uninitialised table. */
-            free(suff);
-            free(bmgs);
+            MemeInteger_t p;
+            MemeInteger_t last_prefix_index = 1;
+            for (p = _pat_len - 1; p >= 0; --p)
             {
-                MemeInteger_t p;
-                MemeInteger_t last_prefix_index = 1;
-                for (p = _pat_len - 1; p >= 0; --p)
-                {
-                    if (__MemeBoyerMoore_isPrefix(_pat, _pat_len, p + 1))
-                        last_prefix_index = p + 1;
-                    _delta2[p] = (_pat_len - 1 - p) + last_prefix_index;
-                }
-                for (p = 0; p < _pat_len - 1; ++p)
-                {
-                    MemeInteger_t slen = __MemeBoyerMoore_suffixLength(_pat, _pat_len, p);
-                    if (slen > p)
-                        slen = p;
-                    if (_pat[p - slen] != _pat[_pat_len - 1 - slen])
-                        _delta2[_pat_len - 1 - slen] = _pat_len - 1 - p + slen;
-                }
+                if (__MemeBoyerMoore_isPrefix(_pat, _pat_len, p + 1))
+                    last_prefix_index = p + 1;
+                _delta2[p] = (_pat_len - 1 - p) + last_prefix_index;
+            }
+            for (p = 0; p < _pat_len - 1; ++p)
+            {
+                MemeInteger_t slen = __MemeBoyerMoore_suffixLength(_pat, _pat_len, p);
+                if (slen > p)
+                    slen = p;
+                if (_pat[p - slen] != _pat[_pat_len - 1 - slen])
+                    _delta2[_pat_len - 1 - slen] = _pat_len - 1 - p + slen;
             }
             return;
         }
@@ -139,515 +133,236 @@ void MemeBoyerMoore_makeGoodDelta(MemeInteger_t* _delta2, const uint8_t* _pat, M
 
     __MemeBoyerMoore_computeSuffixes(_pat, _pat_len, suff);
 
-    /* bmgs[j] is the standard "shift the window by this much when the
-     * mismatch is at pattern index j" table. */
+    /* Build window shifts directly in the output, then convert in place. */
     for (i = 0; i < _pat_len; ++i)
-        bmgs[i] = _pat_len;
+        _delta2[i] = _pat_len;
 
     /* Case 1: a proper suffix of pat[0..i] also occurs earlier in the pattern. */
     j = 0;
     for (i = _pat_len - 1; i >= 0; --i)
         if (suff[i] == i + 1)
             for (; j < _pat_len - 1 - i; ++j)
-                if (bmgs[j] == _pat_len)
-                    bmgs[j] = _pat_len - 1 - i;
+                if (_delta2[j] == _pat_len)
+                    _delta2[j] = _pat_len - 1 - i;
 
     /* Case 2: the longest suffix of the whole pattern that is also a prefix. */
     for (i = 0; i <= _pat_len - 2; ++i)
-        bmgs[_pat_len - 1 - suff[i]] = _pat_len - 1 - i;
+        _delta2[_pat_len - 1 - suff[i]] = _pat_len - 1 - i;
 
     /* The search loops in this file add the shift to the MISMATCHED byte's
      * index, not to the pattern's right end, so convert the window shift into
      * a distance from the mismatch position.  Without this offset the tables
      * would be shifted by (m - 1 - j) and matches would be missed. */
     for (j = 0; j < _pat_len; ++j)
-        _delta2[j] = bmgs[j] + (_pat_len - 1 - j);
+        _delta2[j] += _pat_len - 1 - j;
 
     if (suff != small_suff) free(suff);
-    if (bmgs != small_bmgs) free(bmgs);
 }
 
-mmint_t MemeImpl_SearchByBoyerMoore(
-	const uint8_t* _haystack, mmint_t _haystack_len,
-	const uint8_t* _needle, mmint_t _needle_len)
+enum MemeImpl_SearchMode {
+    MemeImpl_FindFirst,
+    MemeImpl_FindLast,
+    MemeImpl_CountOverlapping,
+    MemeImpl_CountDisjoint
+};
+
+/* Search one explicit-length range with one set of tables. The pattern has
+ * already been folded when matching without ASCII case sensitivity. */
+static mmint_t MemeImpl_scanBoyerMoore(
+    const uint8_t* hay, mmint_t n, const uint8_t* pat, mmint_t m,
+    const mmint_t* bad, const mmint_t* good, int fold, enum MemeImpl_SearchMode mode)
 {
-    MemeInteger_t  b_delta[256];
-    MemeInteger_t  good_local[MEME_IMPL_LOCAL_NEEDLE_MAX];
-    MemeInteger_t* g_delta = good_local;
-
-    assert(_haystack != NULL    && MemeImpl_SearchByBoyerMoore);
-    assert(_haystack_len != 0   && MemeImpl_SearchByBoyerMoore);
-    assert(_needle != NULL      && MemeImpl_SearchByBoyerMoore);
-    assert(_needle_len != 0     && MemeImpl_SearchByBoyerMoore);
-
-    if (_haystack_len >= 0 && _haystack_len < _needle_len)
-        return -1;
-
-    if (_needle_len > MEME_IMPL_LOCAL_NEEDLE_MAX)
-    {
-        g_delta = __MemeBoyerMoore_allocTables(_needle_len);
-        if (g_delta == NULL)
-            return -1;
-    }
-
-    MemeBoyerMoore_makeBadDelta (b_delta, sizeof(b_delta) / sizeof(b_delta[0]), _needle, _needle_len);
-    MemeBoyerMoore_makeGoodDelta(g_delta, _needle, _needle_len);
-
-#define MEME_IMPL_BM_RELEASE()                                  \
-    do { if (g_delta != good_local) free(g_delta); } while (0)
-
-    
-    if ((_haystack_len < 0)) 
-    {
-        const MemeByte_t* index = _haystack;
-        for (MemeInteger_t count = 0; count < _needle_len; ++count)
-            if (*index++ == '\0') {
-                MEME_IMPL_BM_RELEASE();
-                return -1;
-            }
-        --_needle_len;
-        --index;
-        
-        while (1) {
-            MemeInteger_t needle_index = _needle_len;
-            MemeInteger_t move_count;
-            while (needle_index >= 0 && (*index == _needle[needle_index]))
-            {
-                /* If we matched the very first byte of the needle at the
-                 * very start of the haystack, return 0 immediately.
-                 * Avoids underflowing 'index' past _haystack. */
-                if (index == _haystack && needle_index == 0) {
-                    MEME_IMPL_BM_RELEASE();
-                    return 0;
-                }
-                --index;
-                --needle_index;
-            }
-            if (needle_index < 0) {
-                MEME_IMPL_BM_RELEASE();
-                return index + 1 - _haystack;
-            }
-
-            move_count = MemeMath_Max(b_delta[*index], g_delta[needle_index]);
-            /* Safe overflow check: use subtraction to avoid UB. */
-            while (move_count --> 0)
-            {
-                if (*(++index) == '\0')
-                {
-                    MEME_IMPL_BM_RELEASE();
-                    return -1;
-                }
-            }
+    const mmint_t last = m - 1;
+    /* good[0] is relative to the mismatch at byte zero. Removing last
+     * recovers the window shift to the longest proper border (period). */
+    const mmint_t shift = mode == MemeImpl_CountOverlapping ? good[0] - last : m;
+    const uint8_t tail = pat[last];
+    /* Both end and the bad-character shift fit in a signed index.
+     * Their sum fits in size_t, even when it passes the end of the input. */
+    size_t end = (size_t)last;
+    mmint_t known = 0, count = 0;
+    while (end < (size_t)n) {
+        const uint8_t byte = fold ? MemeImpl_foldAscii(hay[end]) : hay[end];
+        if (byte != tail) {
+            /* A bad-character shift alone is sufficient on a tail miss. */
+            end += (size_t)bad[byte];
+            known = 0;
+            continue;
         }
-    }
-    else {
-        --_needle_len;
-        MemeInteger_t index = _needle_len;
-        while (index < _haystack_len) {
-            MemeInteger_t needle_index = _needle_len;
-            while (needle_index >= 0 && (_haystack[index] == _needle[needle_index]))
-            {
-                /* Match at the start of needle: index is the correct result.
-                 * Avoid index going below 0 (which would wrap for unsigned
-                 * and is undefined for signed arithmetic on decrement). */
-                if (needle_index == 0) {
-                    MEME_IMPL_BM_RELEASE();
-                    return index;
-                }
-                --index;
-                --needle_index;
-            }
-            if (needle_index < 0) {
-                MEME_IMPL_BM_RELEASE();
-                return index + 1;
-            }
-
-            {
-                MemeInteger_t move = MemeMath_Max(b_delta[_haystack[index]], g_delta[needle_index]);
-                /* Safe bound check: if move would go past end, stop.
-                 * Uses subtraction to avoid signed overflow UB. */
-                if (move >= _haystack_len - index)
-                    break;
-                index += move;
-            }
+        mmint_t j = last - 1, i = (mmint_t)end - 1;
+        while (j >= known && (fold ? MemeImpl_foldAscii(hay[i]) : hay[i]) == pat[j]) {
+            --i;
+            --j;
         }
-    }
-    MEME_IMPL_BM_RELEASE();
-    return -1;
-}
-
-#undef MEME_IMPL_BM_RELEASE
-
-mmint_t MemeImpl_ReverseSearchByBoyerMoore(
-    const uint8_t* _haystack, mmint_t _haystack_len,
-    const uint8_t* _needle, mmint_t _needle_len)
-{
-    MemeInteger_t  b_delta[256];
-    MemeInteger_t  good_local[MEME_IMPL_LOCAL_NEEDLE_MAX];
-    uint8_t        rev_local[MEME_IMPL_LOCAL_NEEDLE_MAX];
-    MemeInteger_t* g_delta = good_local;
-    uint8_t*       rev     = rev_local;
-
-    assert(_haystack != NULL  && MemeImpl_ReverseSearchByBoyerMoore);
-    assert(_haystack_len != 0 && MemeImpl_ReverseSearchByBoyerMoore);
-    assert(_needle != NULL    && MemeImpl_ReverseSearchByBoyerMoore);
-    assert(_needle_len > 0    && MemeImpl_ReverseSearchByBoyerMoore);
-
-    /* Negative haystack length means "NUL-terminated", so the assertion above
-     * must allow it; strlen() below turns it into a positive length. */
-    if (_haystack_len < 0)
-        _haystack_len = (mmint_t)strlen((const char*)_haystack);
-
-    if (_haystack_len < _needle_len)
-        return -1;
-
-    const MemeInteger_t m = _needle_len;
-
-    if (m > MEME_IMPL_LOCAL_NEEDLE_MAX)
-    {
-        g_delta = __MemeBoyerMoore_allocTables(m);
-        rev     = (uint8_t*)malloc((size_t)m);
-        if (g_delta == NULL || rev == NULL)
-        {
-            free(g_delta);
-            free(rev);
-            return -1;
-        }
-    }
-
-    /* Reverse search is expressed as a FORWARD search for the reversed
-     * needle inside the reversed haystack.  Building the tables from the
-     * reversed needle keeps a single, already-tested preprocessing path and
-     * removes the index/table mismatch the old hand-rolled reverse tables
-     * had.  Reversed coordinate H maps to original index
-     * (_haystack_len - 1 - H). */
-    for (MemeInteger_t i = 0; i < m; ++i)
-        rev[i] = _needle[m - 1 - i];
-
-    MemeBoyerMoore_makeBadDelta (b_delta, 256, rev, m);
-    MemeBoyerMoore_makeGoodDelta(g_delta, rev, m);
-
-    MemeInteger_t index = m - 1;
-    while (index < _haystack_len)
-    {
-        MemeInteger_t needle_index = m - 1;
-        while (needle_index >= 0
-            && _haystack[_haystack_len - 1 - index] == rev[needle_index])
-        {
-            if (needle_index == 0)
-            {
-                const mmint_t hit = (mmint_t)(_haystack_len - index - m);
-                if (g_delta != good_local) free(g_delta);
-                if (rev     != rev_local)  free(rev);
-                return hit;
-            }
-            --index;
-            --needle_index;
-        }
-
-        {
-            const MemeInteger_t move = MemeMath_Max(
-                b_delta[_haystack[_haystack_len - 1 - index]],
-                g_delta[needle_index]);
-            if (move >= _haystack_len - index)
+        if (j >= known) {
+            const uint8_t mismatch = fold ? MemeImpl_foldAscii(hay[i]) : hay[i];
+            const mmint_t move = MemeMath_Max(bad[mismatch], good[j]);
+            if (move >= n - i)
                 break;
-            index += move;
+            end = (size_t)(i + move);
+            known = 0;
+            continue;
+        }
+        if (mode == MemeImpl_FindFirst)
+            return (mmint_t)end - last;
+        ++count;
+        end += (size_t)shift;
+        /* Galil's rule: the previous match proves the overlapping
+         * prefix. Any mismatch discards that proof before we shift. */
+        known = m - shift;
+    }
+    return mode == MemeImpl_FindFirst ? -1 : count;
+}
+
+/* In NUL-terminated mode, check only new bytes passed by a shift. */
+static mmint_t MemeImpl_findTerminated(
+    const uint8_t* hay, const uint8_t* pat, mmint_t m,
+    const mmint_t* bad, const mmint_t* good, int fold)
+{
+    mmint_t end = m - 1;
+    mmint_t checked = -1;
+    for (;;) {
+        while (checked < end)
+            if (!hay[++checked])
+                return -1;
+        mmint_t i = end;
+        for (mmint_t j = m - 1; ; --j, --i) {
+            const uint8_t byte = fold ? MemeImpl_foldAscii(hay[i]) : hay[i];
+            if (byte != pat[j]) {
+                const mmint_t move = MemeMath_Max(bad[byte], good[j]);
+                if (move > MMINT_MAX - i)
+                    return -1;
+                end = i + move;
+                break;
+            }
+            if (!j)
+                return i;
         }
     }
+}
 
-    if (g_delta != good_local) free(g_delta);
-    if (rev     != rev_local)  free(rev);
+/* Prefer a distinct second probe in runs of a repeated byte. Keep the
+ * widest separation when there is no such byte in the pattern. */
+static mmint_t MemeImpl_secondProbe(const uint8_t* pat, mmint_t m)
+{
+    mmint_t i = m - 1;
+    while (i && pat[i] == pat[0])
+        --i;
+    return i ? i : m - 1;
+}
+
+/* The pattern is reversed, but the haystack stays in original coordinates.
+ * A mismatch at i moves the left edge to i - shift. A negative result
+ * finishes the search without forming a pointer before the buffer. */
+static mmint_t MemeImpl_scanReverse(
+    const uint8_t* hay, mmint_t n, const uint8_t* pat, mmint_t m,
+    const mmint_t* bad, const mmint_t* good, int fold)
+{
+    mmint_t start = n - m;
+    while (start >= 0) {
+        mmint_t i = start;
+        for (mmint_t j = m - 1; ; --j, ++i) {
+            const uint8_t byte = fold ? MemeImpl_foldAscii(hay[i]) : hay[i];
+            if (byte != pat[j]) {
+                start = i - MemeMath_Max(bad[byte], good[j]);
+                break;
+            }
+            if (!j)
+                return start;
+        }
+    }
     return -1;
 }
 
-/* ── case-insensitive Boyer-Moore helpers ─────────────────────────────── */
-
-/* Case folding lives in <meme/impl/casefold.h> (MemeImpl_foldAscii) so this
- * file and meme_searcher.c share one definition instead of two copies that
- * have to be kept in sync by hand. */
-
-/* ── case-insensitive  forward  Boyer-Moore helpers ──────────────────── */
-
-static MemeInteger_t __MemeBoyerMooreCI_isPrefix(
-    const uint8_t* _word, MemeInteger_t _word_len, MemeInteger_t _pos)
+static mmint_t MemeImpl_longSearch(
+    const uint8_t* hay, mmint_t n, const uint8_t* pat, mmint_t m,
+    mmflag_case_sensit_t cs, enum MemeImpl_SearchMode mode)
 {
-    MemeInteger_t index;
-    MemeInteger_t suffixlen = _word_len - _pos;
+    mmint_t bad[256], good_local[MEME_IMPL_LOCAL_NEEDLE_MAX];
+    uint8_t copy_local[MEME_IMPL_LOCAL_NEEDLE_MAX];
+    mmint_t* good = good_local;
+    uint8_t* copy = copy_local;
+    const int fold = !(cs & MemeFlag_CaseSensitive);
+    const int reverse = mode == MemeImpl_FindLast;
+    mmint_t result;
 
-    for (index = 0; index < suffixlen; ++index)
-    {
-        if (MemeImpl_foldAscii(_word[index]) != MemeImpl_foldAscii(_word[_pos + index]))
+    /* Very long needles can skip hundreds of bytes at a time. For those,
+     * only try a sequential SIMD scan if building the tables would already
+     * touch a sizeable fraction of the input. */
+    mmint_t start = 0, matches = 0;
+    if (!fold && !reverse && n >= 0) {
+        if ((m <= 256 || n / m <= 256) && mmsimd_u8_has_fast_dual_pos()) {
+            const mmint_t probe = MemeImpl_secondProbe(pat, m);
+            const mmint_t candidates = n - m + 1;
+            /* Bound total verification work to one input length plus a
+             * single pattern. Also cap the number of SIMD restarts. */
+            mmint_t budget = 1 + candidates / MemeMath_Max(m, MEME_IMPL_FEW_CANDIDATES);
+            while (budget-- > 0 && start < candidates) {
+                /* Only legal starts, even when probe is not the last byte. */
+                const mmint_t hit = mmsimd_u8_find_dual_pos(hay + start,
+                    candidates - start + probe, pat[0], 0, pat[probe], probe);
+                if (hit < 0)
+                    return mode == MemeImpl_FindFirst ? -1 : matches;
+                start += hit;
+                if (!memcmp(hay + start, pat, (size_t)m)) {
+                    if (mode == MemeImpl_FindFirst)
+                        return start;
+                    ++matches;
+                    start += mode == MemeImpl_CountDisjoint ? m : 1;
+                } else {
+                    ++start;
+                }
+            }
+            if (start >= candidates)
+                return mode == MemeImpl_FindFirst ? -1 : matches;
+        } else if (mode == MemeImpl_FindFirst && !memcmp(hay, pat, (size_t)m)) {
             return 0;
-    }
-    return 1;
-}
-
-static MemeInteger_t __MemeBoyerMooreCI_suffixLength(
-    const uint8_t* _word, MemeInteger_t _word_len, MemeInteger_t _pos)
-{
-    MemeInteger_t index;
-    for (index = 0;
-        (MemeImpl_foldAscii(_word[_pos - index]) == MemeImpl_foldAscii(_word[_word_len - 1 - index]))
-        && (index < _pos); ++index);
-    return index;
-}
-
-static void __MemeBoyerMooreCI_makeBadDelta(
-    MemeInteger_t* _delta1, MemeInteger_t _delta1_len,
-    const uint8_t* _pat, MemeInteger_t _pat_len)
-{
-    mmsimd_iptr_fill(_delta1, _delta1_len, _pat_len);
-
-    for (MemeInteger_t index = 0; index < _pat_len - 1; ++index)
-        _delta1[MemeImpl_foldAscii(_pat[index])] = _pat_len - 1 - index;
-}
-
-void MemeBoyerMooreCI_makeGoodDelta(
-    MemeInteger_t* _delta2, const uint8_t* _pat, MemeInteger_t _pat_len)
-{
-    MemeInteger_t p;
-    MemeInteger_t last_prefix_index = 1;
-
-    for (p = _pat_len - 1; p >= 0; --p)
-    {
-        if (__MemeBoyerMooreCI_isPrefix(_pat, _pat_len, p + 1))
-            last_prefix_index = p + 1;
-        _delta2[p] = (_pat_len - 1 - p) + last_prefix_index;
-    }
-
-    for (p = 0; p < _pat_len - 1; ++p)
-    {
-        MemeInteger_t slen = __MemeBoyerMooreCI_suffixLength(_pat, _pat_len, p);
-        if (MemeImpl_foldAscii(_pat[p - slen]) != MemeImpl_foldAscii(_pat[_pat_len - 1 - slen]))
-            _delta2[_pat_len - 1 - slen] = _pat_len - 1 - p + slen;
-    }
-}
-
-/* ── case-insensitive  reverse  Boyer-Moore helpers ──────────────────── */
-
-mmint_t MemeImpl_SearchByBoyerMoore_CaseInsensitive(
-    const uint8_t* _haystack, mmint_t _haystack_len,
-    const uint8_t* _needle, mmint_t _needle_len)
-{
-    MemeInteger_t  b_delta[256];
-    MemeInteger_t  good_local[MEME_IMPL_LOCAL_NEEDLE_MAX];
-    uint8_t        folded_local[MEME_IMPL_LOCAL_NEEDLE_MAX];
-    MemeInteger_t* g_delta       = good_local;
-    uint8_t*       needle_folded = folded_local;
-
-    assert(_haystack != NULL    && MemeImpl_SearchByBoyerMoore_CaseInsensitive);
-    assert(_haystack_len != 0   && MemeImpl_SearchByBoyerMoore_CaseInsensitive);
-    assert(_needle != NULL      && MemeImpl_SearchByBoyerMoore_CaseInsensitive);
-    assert(_needle_len != 0     && MemeImpl_SearchByBoyerMoore_CaseInsensitive);
-
-    if (_haystack_len >= 0 && _haystack_len < _needle_len)
-        return -1;
-
-    if (_needle_len > MEME_IMPL_LOCAL_NEEDLE_MAX)
-    {
-        g_delta       = __MemeBoyerMoore_allocTables(_needle_len);
-        needle_folded = (uint8_t*)malloc((size_t)_needle_len);
-        if (g_delta == NULL || needle_folded == NULL) {
-            free(g_delta);
-            free(needle_folded);
-            return -1;
         }
     }
 
-#define MEME_IMPL_BMCI_RELEASE()                                        \
-    do {                                                                \
-        if (g_delta != good_local)               free(g_delta);          \
-        if (needle_folded != folded_local)       free(needle_folded);    \
-    } while (0)
-
-    /* Pre-fold the needle so the hot loop never calls MemeImpl_foldAscii per needle byte. */
-    for (MemeInteger_t i = 0; i < _needle_len; ++i)
-        needle_folded[i] = MemeImpl_foldAscii(_needle[i]);
-
-    /* Use the already-folded needle for table construction.  The ASCII
-     * case-folding is idempotent (fold(fold(c)) == fold(c)), so the
-     * resulting tables are identical to passing the original needle to
-     * the CI-specific variants, but we save _needle_len fold calls here
-     * and many more inside the O(m^2) good-delta construction. */
-    MemeBoyerMoore_makeBadDelta(b_delta,
-        sizeof(b_delta) / sizeof(b_delta[0]), needle_folded, _needle_len);
-    MemeBoyerMoore_makeGoodDelta(g_delta, needle_folded, _needle_len);
-
-    if ((_haystack_len < 0))
-    {
-        const MemeByte_t* index = _haystack;
-        for (MemeInteger_t count = 0; count < _needle_len; ++count)
-            if (*index++ == '\0') {
-                MEME_IMPL_BMCI_RELEASE();
+    if (m > MEME_IMPL_LOCAL_NEEDLE_MAX) {
+        /* -1 also tells the counting wrapper to retry without tables.
+         * Never return a partial count from the vector prefix. */
+        good = __MemeBoyerMoore_allocTables(m);
+        if (!good)
+            return -1;
+        if (fold || reverse) {
+            copy = (uint8_t*)malloc((size_t)m);
+            if (!copy) {
+                free(good);
                 return -1;
             }
-        --_needle_len;
-        --index;
-
-        while (1) {
-            MemeInteger_t needle_index = _needle_len;
-            MemeInteger_t move_count;
-            while (needle_index >= 0
-                && MemeImpl_foldAscii(*index) == needle_folded[needle_index])
-            {
-                /* Match at the very start: return 0 before stepping index
-                 * below _haystack (that pointer is not valid to form). */
-                if (index == _haystack && needle_index == 0) {
-                    MEME_IMPL_BMCI_RELEASE();
-                    return 0;
-                }
-                --index;
-                --needle_index;
-            }
-            if (needle_index < 0) {
-                MEME_IMPL_BMCI_RELEASE();
-                return index + 1 - _haystack;
-            }
-
-            move_count = MemeMath_Max(
-                b_delta[MemeImpl_foldAscii(*index)], g_delta[needle_index]);
-            while (move_count --> 0)
-            {
-                if (*(++index) == '\0')
-                {
-                    MEME_IMPL_BMCI_RELEASE();
-                    return -1;
-                }
-            }
         }
     }
+    if (fold || reverse) {
+        for (mmint_t i = 0; i < m; ++i) {
+            const uint8_t b = pat[reverse ? m - 1 - i : i];
+            copy[i] = fold ? MemeImpl_foldAscii(b) : b;
+        }
+        pat = copy;
+    }
+
+    MemeBoyerMoore_makeBadDelta(bad, 256, pat, m);
+    MemeBoyerMoore_makeGoodDelta(good, pat, m);
+    if (reverse)
+        result = MemeImpl_scanReverse(hay, n, pat, m, bad, good, fold);
+    else if (n < 0)
+        result = MemeImpl_findTerminated(hay, pat, m, bad, good, fold);
     else
-    {
-        --_needle_len;
-        MemeInteger_t index = _needle_len;
-        while (index < _haystack_len) {
-            MemeInteger_t needle_index = _needle_len;
-            while (needle_index >= 0
-                && MemeImpl_foldAscii(_haystack[index]) == needle_folded[needle_index])
-            {
-                --index;
-                --needle_index;
-            }
-            if (needle_index < 0) {
-                MEME_IMPL_BMCI_RELEASE();
-                return index + 1;
-            }
+        result = MemeImpl_scanBoyerMoore(hay + start, n - start, pat, m, bad, good, fold, mode);
 
-            {
-                const MemeInteger_t move = MemeMath_Max(
-                    b_delta[MemeImpl_foldAscii(_haystack[index])],
-                    g_delta[needle_index]);
-                /* Safe bound check using subtraction so a shift near the
-                 * signed limit cannot overflow. */
-                if (move >= _haystack_len - index)
-                    break;
-                index += move;
-            }
-        }
-    }
-    MEME_IMPL_BMCI_RELEASE();
-    return -1;
+    if (copy != copy_local) free(copy);
+    if (good != good_local) free(good);
+    if (mode == MemeImpl_FindFirst)
+        return result < 0 ? -1 : start + result;
+    return matches + result;
 }
-
-#undef MEME_IMPL_BMCI_RELEASE
-
-/* ── case-insensitive Boyer-Moore  (reverse) ─────────────────────────── */
-
-mmint_t MemeImpl_ReverseSearchByBoyerMoore_CaseInsensitive(
-    const uint8_t* _haystack, mmint_t _haystack_len,
-    const uint8_t* _needle, mmint_t _needle_len)
-{
-    MemeInteger_t  b_delta[256];
-    MemeInteger_t  good_local[MEME_IMPL_LOCAL_NEEDLE_MAX];
-    uint8_t        rev_folded_local[MEME_IMPL_LOCAL_NEEDLE_MAX];
-    MemeInteger_t* g_delta    = good_local;
-    uint8_t*       rev_folded = rev_folded_local;
-
-    assert(_haystack != NULL
-        && MemeImpl_ReverseSearchByBoyerMoore_CaseInsensitive);
-    assert(_haystack_len != 0
-        && MemeImpl_ReverseSearchByBoyerMoore_CaseInsensitive);
-    assert(_needle != NULL
-        && MemeImpl_ReverseSearchByBoyerMoore_CaseInsensitive);
-    assert(_needle_len != 0
-        && MemeImpl_ReverseSearchByBoyerMoore_CaseInsensitive);
-
-    if ((_haystack_len < 0))
-        _haystack_len = (mmint_t)strlen((const char*)_haystack);
-
-    if ((_haystack_len < _needle_len))
-        return -1;
-
-    const MemeInteger_t m = _needle_len;
-
-    if (m > MEME_IMPL_LOCAL_NEEDLE_MAX)
-    {
-        g_delta    = __MemeBoyerMoore_allocTables(m);
-        rev_folded = (uint8_t*)malloc((size_t)m);
-        if (g_delta == NULL || rev_folded == NULL) {
-            free(g_delta);
-            free(rev_folded);
-            return -1;
-        }
-    }
-
-#define MEME_IMPL_RBMCI_RELEASE()                                       \
-    do {                                                                \
-        if (g_delta    != good_local)        free(g_delta);             \
-        if (rev_folded != rev_folded_local)  free(rev_folded);          \
-    } while (0)
-
-    /* Same trick as the case-sensitive reverse path: build the tables from
-     * the reversed, already-folded needle and run a forward comparison in
-     * reversed coordinates.  Reversed coordinate H maps to the original
-     * index (_haystack_len - 1 - H).  No pointer below either base is ever
-     * formed, and the CI-specific reverse table builders are no longer
-     * needed. */
-    for (MemeInteger_t i = 0; i < m; ++i)
-        rev_folded[i] = MemeImpl_foldAscii(_needle[m - 1 - i]);
-
-    MemeBoyerMoore_makeBadDelta (b_delta, 256, rev_folded, m);
-    MemeBoyerMoore_makeGoodDelta(g_delta, rev_folded, m);
-
-    MemeInteger_t index = m - 1;
-    while (index < _haystack_len)
-    {
-        MemeInteger_t needle_index = m - 1;
-        while (needle_index >= 0
-            && MemeImpl_foldAscii(_haystack[_haystack_len - 1 - index])
-                == rev_folded[needle_index])
-        {
-            if (needle_index == 0)
-            {
-                const mmint_t hit = (mmint_t)(_haystack_len - index - m);
-                MEME_IMPL_RBMCI_RELEASE();
-                return hit;
-            }
-            --index;
-            --needle_index;
-        }
-
-        {
-            const MemeInteger_t move = MemeMath_Max(
-                b_delta[MemeImpl_foldAscii(_haystack[_haystack_len - 1 - index])],
-                g_delta[needle_index]);
-            if (move >= _haystack_len - index)
-                break;
-            index += move;
-        }
-    }
-
-    MEME_IMPL_RBMCI_RELEASE();
-    return -1;
-}
-
-#undef MEME_IMPL_RBMCI_RELEASE
 
 /* ── short-needle fast paths ──────────────────────────────────────────── */
 
 /*
  * Boyer-Moore pays a fixed preprocessing cost (a 256-entry bad-character
- * table plus a heap-allocated good-suffix table) before it examines a single
+ * table plus a good-suffix table) before it examines a single
  * byte.  For a short needle that cost dominates: measured on this host, a
  * 3-byte needle in a 91-byte haystack took 103 ns through BM versus 5 ns
  * through strstr.
@@ -742,6 +457,9 @@ mmint_t MemeImpl_shortForwardSearch(
      * (lower/upper) variant, which the dual-position entry point does not
      * provide. */
     const int use_dual = (!fold && _needle_len >= 2);
+    mmint_t span = _needle_len - 1;
+    mmint_t alternate_span = span;
+    mmint_t verify_len = mid_len;
 
     while (pos <= last_start)
     {
@@ -749,11 +467,10 @@ mmint_t MemeImpl_shortForwardSearch(
 
         if (use_dual)
         {
-            const mmint_t span = _needle_len - 1;
             const mmint_t limit = last_start - pos;   /* relative last start */
             mmint_t rel = mmsimd_u8_find_dual_pos(
                 _haystack + pos, limit + 1 + span,
-                first, 0, last, span);
+                first, 0, _needle[span], span);
 
             if (rel < 0)
                 return -1;
@@ -762,13 +479,22 @@ mmint_t MemeImpl_shortForwardSearch(
 
             hit = pos + rel;
             /* Offsets 0 and span already matched inside the vector filter. */
-            if (mid_len < 1
-                || __MemeImpl_windowEquals(_haystack + hit + 1,
-                                           _needle + 1, mid_len, fold))
+            if (verify_len < 1
+                || !memcmp(_haystack + hit + 1, _needle + 1, (size_t)verify_len))
             {
                 return hit;
             }
 
+            /* Equal endpoints can admit every start in a run of one byte.
+             * Alternate probes after false positives: the interior probe
+             * can itself be common in a periodic input. Compute it once. */
+            if (first == last) {
+                if (verify_len == mid_len) {
+                    alternate_span = MemeImpl_secondProbe(_needle, _needle_len);
+                    ++verify_len; /* The tail is no longer guaranteed. */
+                }
+                span = span == _needle_len - 1 ? alternate_span : _needle_len - 1;
+            }
             pos = hit + 1;
             continue;
         }
@@ -935,12 +661,33 @@ mmint_t MemeImpl_SearchByBoyerMooreWithSensitivity
             _haystack, _haystack_len, _needle, _needle_len, _cs);
     }
 
-    if ((_cs & MemeFlag_CaseSensitive) != 0)
-        return MemeImpl_SearchByBoyerMoore(
-            _haystack, _haystack_len, _needle, _needle_len);
-    else
-        return MemeImpl_SearchByBoyerMoore_CaseInsensitive(
-            _haystack, _haystack_len, _needle, _needle_len);
+    return MemeImpl_longSearch(
+        _haystack, _haystack_len, _needle, _needle_len, _cs, MemeImpl_FindFirst);
+}
+
+mmint_t MemeImpl_countMatches(
+    const uint8_t* hay, mmint_t n, const uint8_t* pat, mmint_t m,
+    mmflag_case_sensit_t cs, int overlapping)
+{
+    if (!pat || m < 2 || m > n)
+        return 0;
+    if (!__MemeImpl_shouldUseShortPath(n, m)) {
+        const mmint_t result = MemeImpl_longSearch(hay, n, pat, m, cs,
+            overlapping ? MemeImpl_CountOverlapping : MemeImpl_CountDisjoint);
+        if (result >= 0)
+            return result;
+        /* Setup failed. Retry from the original start without allocating. */
+    }
+
+    mmint_t pos = 0, count = 0;
+    while (pos <= n - m) {
+        const mmint_t hit = MemeImpl_shortForwardSearch(hay + pos, n - pos, pat, m, cs);
+        if (hit < 0)
+            break;
+        ++count;
+        pos += hit + (overlapping ? 1 : m);
+    }
+    return count;
 }
 
 mmint_t MemeImpl_ReverseSearchByBoyerMooreWithSensitivity(
@@ -967,27 +714,18 @@ mmint_t MemeImpl_ReverseSearchByBoyerMooreWithSensitivity(
          return MemeImpl_ReverseSearchByViolenceWithSensitivity(_haystack, _haystack_len, *_needle, _cs);
      }
 
-    /* Same short-needle bypass as the forward entry, scanning backwards and
-     * with the same case-folding support.  ISO C has no strrstr, so unlike the
-     * forward case a NUL-terminated haystack still has to be measured before
-     * the reverse scan can be bounded. */
-    if (__MemeImpl_shouldUseShortPath(_haystack_len, _needle_len))
-    {
-        const mmint_t hay_len = haystack_is_cstr
-            ? (mmint_t)strlen((const char*)_haystack)
-            : _haystack_len;
-
-        if (hay_len < _needle_len)
+    /* Both reverse scans need a bounded haystack. */
+    if (haystack_is_cstr) {
+        _haystack_len = (mmint_t)strlen((const char*)_haystack);
+        if (_haystack_len < _needle_len)
             return -1;
-
-        return __MemeImpl_shortReverseSearch(
-            _haystack, hay_len, _needle, _needle_len, _cs);
     }
+    if (__MemeImpl_shouldUseShortPath(_haystack_len, _needle_len))
+        return __MemeImpl_shortReverseSearch(
+            _haystack, _haystack_len, _needle, _needle_len, _cs);
 
-     if ((_cs & MemeFlag_CaseSensitive) != 0)
-         return MemeImpl_ReverseSearchByBoyerMoore(_haystack, _haystack_len, _needle, _needle_len);
-     else
-         return MemeImpl_ReverseSearchByBoyerMoore_CaseInsensitive(_haystack, _haystack_len, _needle, _needle_len);
+    return MemeImpl_longSearch(
+        _haystack, _haystack_len, _needle, _needle_len, _cs, MemeImpl_FindLast);
 }
 
 mmint_t MemeImpl_SearchByViolenceWithSensitivity(

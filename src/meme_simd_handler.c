@@ -1067,6 +1067,12 @@ MMSIMD_FIND_FUNC(64, u64, uint64_t)
 //MMSIMD_FIND_FUNC(32, f32, float)
 //MMSIMD_FIND_FUNC(64, f64, double)
 
+int mmsimd_u8_has_fast_dual_pos(void)
+{
+    return mmsimd_get_best_other8_handler()->u8_find_dual_pos_fn
+        != mmsimd_default_u8_find_dual_pos;
+}
+
 mmint_t mmsimd_u8_count(const uint8_t* _in, mmint_t _len, uint8_t _val)
 {
     mmint_t count = 0;

@@ -9,6 +9,9 @@ MEME_EXTERN_C_SCOPE_START
 /* Count exact byte matches in a bounded range. Internal to the library. */
 mmint_t mmsimd_u8_count(const uint8_t* _in, mmint_t _len, uint8_t _val);
 
+/* Whether the current dual-position scan is vectorized. */
+int mmsimd_u8_has_fast_dual_pos(void);
+
 struct mmsimd_arith8_hdlr
 {
     mmsimd_i8_func_t* i8_add_fn;

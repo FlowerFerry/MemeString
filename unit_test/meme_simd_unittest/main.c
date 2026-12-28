@@ -3055,6 +3055,17 @@ MU_TEST(test_simd_dual_position_and_reverse_search)
     mu_check(mmsimd_u8_rfind_dual_val(buf, 70, 0xFE, 0xFE) == 66);
     buf[36] = 0;
     mu_check(mmsimd_u8_find_dual_pos(buf, 70, 0xFE, 2, 0x80, 5) == 64);
+    /* Lane 31 in the first block precedes lane 0 in the second. */
+    buf[36] = buf[37] = 0x80;
+    buf[34] = 0xFE;
+    mu_check(mmsimd_u8_find_dual_pos(buf, 69, 0xFE, 2, 0x80, 5) == 31);
+    buf[36] = 0;
+    mu_check(mmsimd_u8_find_dual_pos(buf, 69, 0xFE, 2, 0x80, 5) == 32);
+    buf[37] = 0;
+    buf[65] = 0xFE;
+    buf[68] = 0x80;
+    mu_check(mmsimd_u8_find_dual_pos(buf, 68, 0x80, 5, 0xFE, 2) == -1);
+    mu_check(mmsimd_u8_find_dual_pos(buf, 69, 0x80, 5, 0xFE, 2) == 63);
 }
 
 #define CHECK_RFIND(name, type, key) do { \

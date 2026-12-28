@@ -1090,12 +1090,16 @@ MemeString_matchCountWithUtf8bytes(
         return 0;
     /* Leave user storage on the original path: each lookup invokes the
      * caller's data callback, including the final unsuccessful lookup. */
-    if (_needle_len == 1 && (_cs & MemeFlag_CaseSensitive) && _needle != NULL
-        && MMSTR__GET_IMPLTYPE(_s) != MemeString_ImplType_user) {
-        return mmsimd_u8_count(MemeStringImpl_byteData(_s) + _offset, count - _offset, *_needle);
-    }
-    if (_needle_len < 0)
+    if (_needle && _needle_len < 0)
         _needle_len = strlen((const char*)_needle);
+
+    if (_needle && MMSTR__GET_IMPLTYPE(_s) != MemeString_ImplType_user) {
+        const mmbyte_t* data = MemeStringImpl_byteData(_s) + _offset;
+        if (_needle_len == 1 && (_cs & MemeFlag_CaseSensitive))
+            return mmsimd_u8_count(data, count - _offset, *_needle);
+        if (_needle_len > 1)
+            return MemeImpl_countMatches(data, count - _offset, _needle, _needle_len, _cs, 1);
+    }
 
     index = MemeString_indexOfWithUtf8bytes(_s, _offset, _needle, _needle_len, _cs);
     while (index != -1)

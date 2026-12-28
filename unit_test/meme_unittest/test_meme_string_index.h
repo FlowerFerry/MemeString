@@ -161,6 +161,110 @@ MU_TEST(test_match_count_with_utf8bytes)
     mmstrstk_uninit(&s);
 }
 
+MU_TEST(test_alternating_search_probes)
+{
+    mmbyte_t data[1024];
+    mmstrstk_t s;
+    /* The first endpoint candidate fails. Every subsequent "ab" passes
+     * the interior filter, but only the final window matches the tail. */
+    data[0] = data[1] = 'a';
+    for (size_t i = 2; i < sizeof(data); ++i)
+        data[i] = (i & 1) ? 'b' : 'a';
+    data[sizeof(data) - 1] = 'a';
+    mu_check(MemeStringStack_initByU8bytes(&s, sizeof(s), data, sizeof(data)) == 0);
+    mu_check(MemeString_indexOfWithUtf8bytes(AS_MMSTR_C(&s), 0,
+        (const mmbyte_t*)"abaa", 4, MemeFlag_AllSensitive) == 1020);
+    mmstrstk_uninit(&s);
+}
+
+MU_TEST(test_long_periodic_matches)
+{
+    const int widths[] = { 64, 65, 128, 129, 257 };
+    const mmbyte_t cycle[] = { 'a', 'b', 'a', 0, 0xFF };
+    mmbyte_t data[3 + 1020 + 257], pattern[258];
+    mmbyte_t* key = pattern + 1;
+    for (size_t j = 0; j < sizeof(widths) / sizeof(widths[0]); ++j) {
+        const int n = widths[j];
+        for (int period = 1; period <= 5; period += 4) {
+            mmstrstk_t s;
+            mmvbstk_t vb;
+            const int len = 3 + 1020 + n;
+            memset(data, '#', 3);
+            for (int i = 3; i < len; ++i)
+                data[i] = cycle[(i - 3) % period];
+            memcpy(key, data + 3, n);
+            mu_check(MemeStringStack_initByU8bytes(&s, sizeof(s), data, len) == 0);
+            mu_check(MemeVariableBufferStack_initByBytes(&vb, sizeof(vb), data, len) == 0);
+            /* All legal hits are 3 + k * period, including the last start. */
+            mu_check(MemeString_indexOfWithUtf8bytes(AS_MMSTR_C(&s), 4, key, n,
+                MemeFlag_CaseSensitive) == 3 + period);
+            mu_check(MemeString_lastIndexOfWithUtf8bytes(AS_MMSTR_C(&s), len - 1, key, n,
+                MemeFlag_AllSensitive) == len - n - period);
+            mu_check(MemeString_matchCountWithUtf8bytes(AS_MMSTR_C(&s), -1, key, n,
+                MemeFlag_AllSensitive) == 1 + 1020 / period);
+            mu_check(MemeString_matchCountWithUtf8bytes(AS_MMSTR_C(&s), 4, key, n,
+                MemeFlag_CaseSensitive) == 1020 / period);
+            mu_check(MemeString_matchCountWithUtf8bytes(AS_MMSTR_C(&s), len - n + 1,
+                key, n, MemeFlag_AllSensitive) == 0);
+            /* A buffer greedily skips each entire match, then realigns. */
+            const int step = ((n + period - 1) / period) * period;
+            mu_check(MemeVariableBuffer_indexOfWithBytes(AS_MMVB_C(&vb), len - n, key, n) == len - n);
+            mu_check(MemeVariableBuffer_countWithBytes(AS_MMVB_C(&vb), key, n) == 1 + 1020 / step);
+            MemeVariableBufferStack_unInit(&vb, sizeof(vb));
+            mmstrstk_uninit(&s);
+        }
+    }
+}
+
+MU_TEST(test_long_match_candidate_boundaries)
+{
+    const int widths[] = { 64, 65, 128, 129 };
+    mmbyte_t data[129 + 512], key[129];
+    for (size_t i = 0; i < sizeof(widths) / sizeof(widths[0]); ++i) {
+        const int n = widths[i];
+        const int len = n + 512;
+        mmstrstk_t s;
+        memset(data, 'a', len);
+        memset(key, 'a', n);
+        key[17] = 0;
+        key[18] = 0xFF;
+        key[19] = 'B';
+        memcpy(data + 512, key, n);
+        mu_check(MemeStringStack_initByU8bytes(&s, sizeof(s), data, len) == 0);
+        for (int start = 0; start <= 1; ++start) { /* 513 and 512 candidate starts */
+            mu_check(MemeString_indexOfWithUtf8bytes(AS_MMSTR_C(&s), start, key, n,
+                MemeFlag_AllSensitive) == 512);
+            mu_check(MemeString_matchCountWithUtf8bytes(AS_MMSTR_C(&s), start, key, n,
+                MemeFlag_AllSensitive) == 1);
+            mu_check(MemeString_indexOfWithUtf8bytesAndSizeLimit(AS_MMSTR_C(&s), start,
+                len - start - 1, key, n, MemeFlag_AllSensitive) == -1);
+        }
+        mmstrstk_uninit(&s);
+
+        /* Two earlier hits share a 17-byte border. Only the first and
+         * the final hit are non-overlapping. Each NUL fixes one start. */
+        mmvbstk_t vb;
+        memcpy(data + 5, key, n);
+        memcpy(data + 5 + n - 17, key, n);
+        mu_check(MemeStringStack_initByU8bytes(&s, sizeof(s), data, len) == 0);
+        mu_check(MemeVariableBufferStack_initByBytes(&vb, sizeof(vb), data, len) == 0);
+        mu_check(MemeString_matchCountWithUtf8bytes(AS_MMSTR_C(&s), 0, key, n,
+            MemeFlag_AllSensitive) == 3);
+        mu_check(MemeVariableBuffer_countWithBytes(AS_MMVB_C(&vb), key, n) == 2);
+        key[19] = 'b';
+        mu_check(MemeString_indexOfWithUtf8bytes(AS_MMSTR_C(&s), 6, key, n,
+            MemeFlag_AllInsensitive) == 5 + n - 17);
+        mu_check(MemeString_lastIndexOfWithUtf8bytes(AS_MMSTR_C(&s), 512, key, n,
+            MemeFlag_AllInsensitive) == 5 + n - 17);
+        mu_check(MemeString_matchCountWithUtf8bytes(AS_MMSTR_C(&s), 0, key, n,
+            MemeFlag_AllInsensitive) == 3);
+        mu_check(MemeString_matchCountWithUtf8bytes(AS_MMSTR_C(&s), 0, key, n,
+            MemeFlag_CaseSensitive) == 0);
+        MemeVariableBufferStack_unInit(&vb, sizeof(vb));
+        mmstrstk_uninit(&s);
+    }
+}
+
 MU_TEST(test_single_byte_count_boundaries)
 {
     /* 255 full AVX2 vectors fit in the byte counters before a reduction. */
@@ -252,6 +356,24 @@ MU_TEST(test_single_byte_count_user_callbacks)
     /* The original search reads once per match plus one final lookup. */
     mu_check(reads - before == 3);
     mu_check(releases == 0);
+    mmstrstk_uninit(&s);
+    mu_check(releases == 1);
+}
+
+MU_TEST(test_long_count_user_callbacks)
+{
+    int reads = 0, releases = 0;
+    char text[650];
+    memset(text, 'a', sizeof(text) - 1);
+    text[sizeof(text) - 1] = 0;
+    struct count_user_source source = { text, &reads, &releases };
+    mmstrstk_t s;
+    mu_check(MemeStringStack_initTakeOverUserObject(&s, MMSTR__OBJ_SIZE,
+        &source, count_user_release, count_user_data, count_user_size) == 0);
+    const int before = reads;
+    mu_check(MemeString_matchCountWithUtf8bytes(AS_MMSTR_C(&s), 0,
+        (const mmbyte_t*)text, 129, MemeFlag_AllSensitive) == 521);
+    mu_check(reads - before == 522);
     mmstrstk_uninit(&s);
     mu_check(releases == 1);
 }
@@ -403,9 +525,13 @@ MU_TEST_SUITE(test_meme_string_index)
     MU_RUN_TEST(test_last_index_of_with_utf8bytes);
     MU_RUN_TEST(test_last_index_of_with_utf8bytes_insensitive);
     MU_RUN_TEST(test_match_count_with_utf8bytes);
+    MU_RUN_TEST(test_alternating_search_probes);
+    MU_RUN_TEST(test_long_periodic_matches);
+    MU_RUN_TEST(test_long_match_candidate_boundaries);
     MU_RUN_TEST(test_single_byte_count_boundaries);
     MU_RUN_TEST(test_single_byte_count_fallbacks);
     MU_RUN_TEST(test_single_byte_count_user_callbacks);
+    MU_RUN_TEST(test_long_count_user_callbacks);
     MU_RUN_TEST(test_match_count_insensitive);
     MU_RUN_TEST(test_match_count_offset_bounds);
     MU_RUN_TEST(test_starts_match_insensitive);

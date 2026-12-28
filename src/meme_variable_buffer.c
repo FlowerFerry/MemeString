@@ -296,8 +296,6 @@ MEME_STDCALL MemeVariableBuffer_countWithBytes(
 	const MemeByte_t* _needle, MemeInteger_t _needle_len)
 {
 	const MemeInteger_t total = MemeVariableBuffer_size(_s);
-	MemeInteger_t match_count = 0;
-	MemeInteger_t pos = 0;
 
 	// Empty needle can never match; needle longer than buffer cannot match either.
 	if (_needle_len <= 0 || _needle_len > total)
@@ -306,17 +304,8 @@ MEME_STDCALL MemeVariableBuffer_countWithBytes(
 		return MemeString_matchCountWithUtf8bytes(
 			(MemeString_Const_t)_s, 0, _needle, 1, MemeFlag_AllSensitive);
 
-	// Non-overlapping: after a hit, resume search strictly past the matched region.
-	while (pos <= total - _needle_len)
-	{
-		const MemeInteger_t idx = MemeVariableBuffer_indexOfWithBytes(
-			_s, pos, _needle, _needle_len);
-		if (idx < 0)
-			break;
-		++match_count;
-		pos = idx + _needle_len;
-	}
-	return match_count;
+	return MemeImpl_countMatches(MemeVariableBuffer_data(_s), total,
+		_needle, _needle_len, MemeFlag_AllSensitive, 0);
 }
 
 MEME_EXTERN_C MEME_API MemeInteger_t

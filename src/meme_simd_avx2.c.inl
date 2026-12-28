@@ -1939,6 +1939,15 @@ mmint_t mmsimd_avx2_u8_find_dual_val(
     return -1;
 }
 
+MG_SYM__TARGET_AVX2
+MG_CAPI_INLINE __m256i mmsimd_avx2_dual_matches(
+    const uint8_t* a, const uint8_t* b, __m256i key1, __m256i key2)
+{
+    const __m256i x = _mm256_loadu_si256((const __m256i*)a);
+    const __m256i y = _mm256_loadu_si256((const __m256i*)b);
+    return _mm256_and_si256(_mm256_cmpeq_epi8(x, key1), _mm256_cmpeq_epi8(y, key2));
+}
+
 /* Dual-position filter: finds the lowest index _i such that
  * _buf[_i + _off1] == _v1  AND  _buf[_i + _off2] == _v2.
  *
@@ -1968,17 +1977,28 @@ mmint_t mmsimd_avx2_u8_find_dual_pos(
         const __m256i vv1 = _mm256_set1_epi8((char)_v1);
         const __m256i vv2 = _mm256_set1_epi8((char)_v2);
 
-        for (; idx <= vec_last; idx += blk)
+        /* Most blocks have no candidate. Test two at once, then recover
+         * the earliest hit from the lower block before the upper one. */
+        for (; idx <= vec_last - blk; idx += 2 * blk)
         {
-            const __m256i v1 = _mm256_loadu_si256((const __m256i*)&_buf[idx + _off1]);
-            const __m256i v2 = _mm256_loadu_si256((const __m256i*)&_buf[idx + _off2]);
-            const __m256i m1 = _mm256_cmpeq_epi8(v1, vv1);
-            const __m256i m2 = _mm256_cmpeq_epi8(v2, vv2);
-            const uint32_t mk = (uint32_t)_mm256_movemask_epi8(
-                _mm256_and_si256(m1, m2));
-
-            if (mk)
-                return idx + __mmsimd_avx2_ctz32(mk);
+            const uint8_t* a = _buf + idx + _off1;
+            const uint8_t* b = _buf + idx + _off2;
+            const __m256i lo = mmsimd_avx2_dual_matches(a, b, vv1, vv2);
+            const __m256i hi = mmsimd_avx2_dual_matches(a + blk, b + blk, vv1, vv2);
+            const uint32_t any = (uint32_t)_mm256_movemask_epi8(_mm256_or_si256(lo, hi));
+            if (any) {
+                const uint32_t first = (uint32_t)_mm256_movemask_epi8(lo);
+                return first ? idx + __mmsimd_avx2_ctz32(first)
+                             : idx + blk + __mmsimd_avx2_ctz32(any);
+            }
+        }
+        if (idx <= vec_last) {
+            const __m256i eq = mmsimd_avx2_dual_matches(
+                _buf + idx + _off1, _buf + idx + _off2, vv1, vv2);
+            const uint32_t mask = (uint32_t)_mm256_movemask_epi8(eq);
+            if (mask)
+                return idx + __mmsimd_avx2_ctz32(mask);
+            idx += blk;
         }
     }
 
