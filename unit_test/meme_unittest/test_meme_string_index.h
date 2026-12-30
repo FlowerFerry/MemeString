@@ -351,6 +351,9 @@ MU_TEST(test_single_byte_count_user_callbacks)
     mu_check(MemeStringStack_initTakeOverUserObject(&s, MMSTR__OBJ_SIZE,
         &source, count_user_release, count_user_data, count_user_size) == 0);
     const int before = reads;
+    mu_check(MemeString_matchCountWithUtf8bytes(AS_MMSTR_C(&s), MemeString_byteSize(AS_MMSTR_C(&s)),
+        (const mmbyte_t*)"x", 1, MemeFlag_AllSensitive) == 0);
+    mu_check(reads == before);
     mu_check(MemeString_matchCountWithUtf8bytes(AS_MMSTR_C(&s), 0,
         (const mmbyte_t*)"x", 1, MemeFlag_AllSensitive) == 2);
     /* The original search reads once per match plus one final lookup. */

@@ -629,18 +629,14 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeString_isEqual(MemeString_Const_t _s
 		return 0;
 	}
 
-	/* Lengths match and are non-empty: fetch the data pointer only now.
-	 * Fast path: probe the tail sizeof(mmint_t) bytes first; on mismatch
-	 * we avoid scanning the prefix.  This costs one extra memcmp for the
-	 * equal case (negligible) but saves massive work when strings differ
-	 * at the tail (common in path suffixes, version numbers, etc.).
-	 *
-	 * Benchmark (MinGW x64, 256KB): equal ~11µs, tail-different ~3.7ns. */
-	const char* src = MemeString_cStr(_s);
+	/* Even a shared pointer must pass the length check in C-string mode. */
+	const char* src = (const char*)MemeStringImpl_byteData(_s);
 	const size_t tail_probe = sizeof(mmint_t);
 	const size_t n = (size_t)lhslen;
 
-	if (n > tail_probe) {
+	if (src == _str) {
+		*_result = 1;
+	} else if (n > tail_probe) {
 		if (memcmp(src + n - tail_probe, _str + n - tail_probe, tail_probe) != 0) {
 			*_result = 0;
 			return 0;
@@ -655,36 +651,61 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeString_isEqual(MemeString_Const_t _s
 MEME_EXTERN_C MEME_API int MEME_STDCALL MemeString_isEqualWithOther(MemeString_Const_t _lhs,
 	MemeString_Const_t _rhs, int* _result)
 {
-	MemeInteger_t lhslen = 0;
-	MemeInteger_t rhslen = 0;
-	const char* lhs = NULL;
-	const char* rhs = NULL;
-
 	if (MEGO_SYMBOL__UNLIKELY(_result == NULL))
 		return (MGEC__INVAL);
 
-	lhslen = MemeStringImpl_byteSize(_lhs);
-	rhslen = MemeStringImpl_byteSize(_rhs);
-
-	if (lhslen != rhslen) {
+	const mmint_t len = MemeStringImpl_byteSize(_lhs);
+	if (len != MemeStringImpl_byteSize(_rhs)) {
 		*_result = 0;
 		return 0;
 	}
-	if (lhslen == 0) {
+	if (len == 0) {
 		*_result = 1;
 		return 0;
 	}
 
-	lhs = MemeString_cStr(_lhs);
-	rhs = MemeString_cStr(_rhs);
-	rhslen = (lhslen * 9) / 10;
-	if (memcmp(lhs + rhslen, rhs + rhslen, lhslen - rhslen) != 0)
-	{
-		*_result = 0;
+	/* Resolve both offsets and user callbacks before checking for sharing. */
+	const mmbyte_t* lhs = MemeStringImpl_byteData(_lhs);
+	const mmbyte_t* rhs = MemeStringImpl_byteData(_rhs);
+	if (lhs == rhs) {
+		*_result = 1;
 		return 0;
 	}
 
-	*_result = (memcmp(lhs, rhs, lhslen) == 0 ? 1 : 0);
+	const size_t n = (size_t)len;
+	const size_t word = sizeof(mmint_t);
+	if (n < word) {
+		*_result = memcmp(lhs, rhs, n) == 0;
+		return 0;
+	}
+	if (memcmp(lhs + n - word, rhs + n - word, word) != 0) {
+		*_result = 0;
+		return 0;
+	}
+	if (n <= 10 * word) {
+		*_result = memcmp(lhs, rhs, n - word) == 0;
+		return 0;
+	}
+
+	/* Preserve the rejection point at floor(0.9 * n). Rounding up in
+	 * size_t is safe because the input length fits in mmint_t. */
+	const size_t suffix = (n + 9) / 10;
+	const size_t split = n - suffix;
+	if (memcmp(lhs + split, rhs + split, word) != 0) {
+		*_result = 0;
+		return 0;
+	}
+	/* The two suffix probes may overlap, leaving just the prefix. */
+	if (suffix <= 2 * word) {
+		*_result = memcmp(lhs, rhs, split) == 0;
+		return 0;
+	}
+	/* Probe both ends of the prefix as well. The remaining two ranges
+	 * are disjoint and exclude the four words already checked. */
+	*_result = memcmp(lhs, rhs, word) == 0 &&
+		memcmp(lhs + split - word, rhs + split - word, word) == 0 &&
+		memcmp(lhs + split + word, rhs + split + word, suffix - 2 * word) == 0 &&
+		memcmp(lhs + word, rhs + word, split - 2 * word) == 0;
 	return 0;
 }
 
@@ -696,16 +717,38 @@ MEME_EXTERN_C MEME_API int MEME_STDCALL MemeString_containsOnlyAscii(mmstr_cptr_
 MEME_EXTERN_C MEME_API int
 MEME_STDCALL MemeString_isOnlyAscii(mmstr_cptr_t _s, int* _result)
 {
-	const mmbyte_t* src = NULL;
-	mmint_t len = 0;
-
 	if (MEGO_SYMBOL__UNLIKELY(_result == NULL))
 		return (MGEC__INVAL);
 
-	src = MemeStringImpl_byteData(_s);
-	len = MemeStringImpl_byteSize(_s);
+	mmint_t len;
+	const mmbyte_t* src = MemeStringImpl_byteDataAndSize(_s, &len);
+	if (len > 0 && *src >= 0x80) {
+		*_result = 0;
+		return 0;
+	}
 
-	// TO_DO : It can also be optimized
+	/* Views need neither alignment nor padding. Any high bit rejects the
+	 * entire block, including invalid UTF-8. Embedded NUL is ASCII. */
+	while (len >= 16) {
+		uint64_t words[2];
+		memcpy(words, src, sizeof(words));
+		if ((words[0] | words[1]) & UINT64_C(0x8080808080808080)) {
+			*_result = 0;
+			return 0;
+		}
+		src += 16;
+		len -= 16;
+	}
+	if (len >= 8) {
+		uint64_t word;
+		memcpy(&word, src, sizeof(word));
+		if (word & UINT64_C(0x8080808080808080)) {
+			*_result = 0;
+			return 0;
+		}
+		src += 8;
+		len -= 8;
+	}
 	for (; len > 0; --len, ++src) {
 		if (*src > 127) {
 			*_result = 0;
@@ -717,80 +760,48 @@ MEME_STDCALL MemeString_isOnlyAscii(mmstr_cptr_t _s, int* _result)
 	return 0;
 }
 
+/* The same starting address only guarantees a common prefix. Compare
+ * lengths even when the ranges share their first byte. */
+MG_CAPI_INLINE int MemeStringImpl_compareBytes(const mmbyte_t* src, mmint_t size,
+	const mmbyte_t* data, mmint_t len)
+{
+	if (src != data && size && len) {
+		const int diff = memcmp(src, data, (size_t)MemeMath_Min(size, len));
+		if (diff)
+			return diff;
+	}
+	return (size > len) - (size < len);
+}
+
 MEME_EXTERN_C MEME_API int MEME_STDCALL MemeString_compare(mmstr_cptr_t _s, mmstr_cptr_t _other)
 {
-    const mmbyte_t* src = NULL;
-    const mmbyte_t* dst = NULL;
-    mmint_t srclen = 0;
-	mmint_t dstlen = 0;
-	mmint_t rlen = 0;
-
 	assert(_s);
 	assert(_other);
-
-	if (MEGO_SYMBOL__UNLIKELY((void*)_s == (void*)_other))
+	if (_s == _other)
 		return 0;
 
-    src = MemeStringImpl_byteData(_s);
-    dst = MemeStringImpl_byteData(_other);
-    srclen = MemeStringImpl_byteSize(_s);
-    dstlen = MemeStringImpl_byteSize(_other);
-    rlen = MemeMath_Min(srclen, dstlen);
-
-	rlen = memcmp(src, dst, rlen);
-	if (rlen < 0)
-		return -1;
-	if (rlen > 0)
-		return 1;
-
-    if (srclen == dstlen)
-        return 0;
-    if (srclen < dstlen)
-        return -1;
-	else
-		return 1;
-
- //   for (; srclen > 0 && dstlen > 0; --srclen, --dstlen, ++src, ++dst) 
-	//{
- //       if (*src != *dst)
- //           return (*src < *dst ? -1 : 1);
- //   }
- //   return (srclen == dstlen ? 0 : (srclen < dstlen ? -1 : 1));
+	const mmbyte_t* lhs = MemeStringImpl_byteData(_s);
+	const mmbyte_t* rhs = MemeStringImpl_byteData(_other);
+	const mmint_t size = MemeStringImpl_byteSize(_s);
+	const mmint_t len = MemeStringImpl_byteSize(_other);
+	if (size && len && *lhs != *rhs)
+		return *lhs < *rhs ? -1 : 1;
+	const int diff = MemeStringImpl_compareBytes(lhs, size, rhs, len);
+	return (diff > 0) - (diff < 0);
 }
 
 MEME_EXTERN_C MEME_API int MEME_STDCALL MemeString_compareByUtf8bytes(
 	mmstr_cptr_t _s, const mmbyte_t* _other, mmint_t _len)
 {
-    const mmbyte_t* src = NULL;
-    const mmbyte_t* dst = NULL;
-    mmint_t srclen = 0;
-    mmint_t dstlen = 0;
-    mmint_t rlen = 0;
-
-    assert(_s);
-	
+	assert(_s);
 	if (MEGO_SYMBOL__UNLIKELY(_other == NULL))
-        return -1;
-
+		return -1;
 	if (_len < 0)
-        _len = strlen((const char*)_other);
+		_len = strlen((const char*)_other);
 
-    src = MemeStringImpl_byteData(_s);
-    dst = _other;
-    srclen = MemeStringImpl_byteSize(_s);
-    dstlen = _len;
-    rlen = MemeMath_Min(srclen, dstlen);
-
-    rlen = memcmp(src, dst, rlen);
-    if (rlen)
-        return (int)rlen;
-
-    if (srclen == dstlen)
-        return 0;
-    if (srclen < dstlen)
-        return -1;
-    else
-        return 1;
+	mmint_t size;
+	const mmbyte_t* src = MemeStringImpl_byteDataAndSize(_s, &size);
+	return MemeStringImpl_compareBytes(src, size, _other, _len);
 }
 
 MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL MemeString_indexOfWithUtf8bytes(
@@ -798,12 +809,11 @@ MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL MemeString_indexOfWithUtf8byte
 	const MemeByte_t* _needle, MemeInteger_t _needle_len,
 	MemeFlag_CaseSensitivity_t _cs)
 {
-	const char* pointer;
 	MemeInteger_t count;
 	MemeInteger_t index = -1;
 
-	pointer = MemeString_cStr(_s);
-	count = MemeStringImpl_byteSize(_s);
+	assert(_s);
+	const mmbyte_t* pointer = MemeStringImpl_byteDataAndSize(_s, &count);
 
 	if ((_offset < 0))
 		_offset = 0;
@@ -811,7 +821,7 @@ MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL MemeString_indexOfWithUtf8byte
 		return -1;
 
 	index = MemeImpl_SearchByBoyerMooreWithSensitivity(
-		(const MemeByte_t*)(pointer + _offset), count - _offset, _needle, _needle_len, _cs);
+		pointer + _offset, count - _offset, _needle, _needle_len, _cs);
 	return index == -1 ? -1 : _offset + index;
 }
 
@@ -1080,21 +1090,27 @@ MEME_EXTERN_C MEME_API MemeInteger_t MEME_STDCALL
 MemeString_matchCountWithUtf8bytes(
 	MemeString_Const_t _s, MemeInteger_t _offset, const MemeByte_t* _needle, MemeInteger_t _needle_len, MemeFlag_CaseSensitivity_t _cs)
 {
-    MemeInteger_t count = MemeStringImpl_byteSize(_s);
+    MemeInteger_t count;
+    const mmbyte_t* data = NULL;
     MemeInteger_t index = -1;
     MemeInteger_t match_count = 0;
+
+    /* User storage must still call the data callback for each lookup,
+     * including the final miss, but never for an out-of-range offset. */
+    if (MMSTR__GET_IMPLTYPE(_s) == MemeString_ImplType_user)
+        count = _s->user_.size_;
+    else
+        data = MemeStringImpl_byteDataAndSize(_s, &count);
 
     if (MEGO_SYMBOL__UNLIKELY(_offset < 0))
         _offset = 0;
     if (_offset >= count)
         return 0;
-    /* Leave user storage on the original path: each lookup invokes the
-     * caller's data callback, including the final unsuccessful lookup. */
     if (_needle && _needle_len < 0)
         _needle_len = strlen((const char*)_needle);
 
-    if (_needle && MMSTR__GET_IMPLTYPE(_s) != MemeString_ImplType_user) {
-        const mmbyte_t* data = MemeStringImpl_byteData(_s) + _offset;
+    if (_needle && data) {
+        data += _offset;
         if (_needle_len == 1 && (_cs & MemeFlag_CaseSensitive))
             return mmsimd_u8_count(data, count - _offset, *_needle);
         if (_needle_len > 1)

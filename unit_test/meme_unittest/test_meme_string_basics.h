@@ -4,6 +4,7 @@
 
 #include <minunit.h>
 #include <meme/string.h>
+#include <meme/unsafe/string_view.h>
 #include <meme/rune.h>
 #include <string.h>
 #include <stdlib.h>
@@ -256,6 +257,8 @@ MU_TEST(test_string_is_equal)
     int rc = MemeString_isEqual(AS_MMSTR_C(&s), "hello", 5, &result);
     mu_assert(rc == 0, "isEqual should succeed");
     mu_assert(result != 0, "string should equal 'hello'");
+    mu_check(MemeString_isEqual(AS_MMSTR_C(&s), "hello", -1, &result) == 0 && result == 1);
+    mu_check(MemeString_isEqual(AS_MMSTR_C(&s), "hello!", -1, &result) == 0 && result == 0);
 
     rc = MemeString_isEqual(AS_MMSTR_C(&s), "world", 5, &result);
     mu_assert(rc == 0, "isEqual should succeed");
@@ -466,6 +469,149 @@ MU_TEST(test_string_front_back)
     mmstrstk_uninit(&s);
 }
 
+static const int scan_lengths[] = { 0, 1, 7, 8, 9, 15, 16, 17, 21, 22, 31, 32, 33,
+    63, 64, 65, 79, 80, 81, 127, 128, 129, 159, 160, 161, 199, 200, 201, 255, 256, 257,
+    511, 512, 513, 4097 };
+
+MU_TEST(test_string_ascii_view_boundaries)
+{
+    mmbyte_t buf[4099], *data = buf + 1;
+    mmstrstk_t view;
+    for (size_t i = 0; i < sizeof(scan_lengths) / sizeof(scan_lengths[0]); ++i) {
+        const int n = scan_lengths[i];
+        int j, result = -1;
+        /* Non-ASCII sentinels outside the unaligned, unterminated view. */
+        memset(buf, 0xff, sizeof(buf));
+        memset(data, 0x7f, n);
+        if (n) data[0] = 0;
+        mu_check(MemeStringViewUnsafeStack_init(&view, sizeof(view), data, n) == 0);
+        mu_check(MemeString_isOnlyAscii(AS_MMSTR_C(&view), &result) == 0 && result == 1);
+        for (j = 0; j < n; ++j) {
+            data[j] |= 0x80;
+            int a = -1, b = -1;
+            if (MemeString_isOnlyAscii(AS_MMSTR_C(&view), &a) != 0 || a != 0 ||
+                MemeString_containsOnlyAscii(AS_MMSTR_C(&view), &b) != 0 || b != 0)
+                break;
+            data[j] &= 0x7f;
+        }
+        mmstrstk_uninit(&view);
+        mu_assert_int_eq(n, j);
+    }
+}
+
+MU_TEST(test_string_equal_byte_ranges)
+{
+    mmbyte_t buf[4099], *data = buf + 1;
+    mmstrstk_t s, view;
+    memset(buf, 'a', sizeof(buf));
+    data[0] = 0;
+    data[1] = 0xff;
+    for (size_t i = 0; i < sizeof(scan_lengths) / sizeof(scan_lengths[0]); ++i) {
+        const int n = scan_lengths[i];
+        int j, result = -1;
+        mu_check(MemeStringStack_initByU8bytes(&s, sizeof(s), data, n) == 0);
+        mu_check(MemeStringViewUnsafeStack_init(&view, sizeof(view), data, n) == 0);
+        mu_check(MemeString_isEqualWithOther(AS_MMSTR_C(&s), AS_MMSTR_C(&view), &result) == 0 && result == 1);
+        mu_check(MemeString_isEqual(AS_MMSTR_C(&s), (const char*)data, n, &result) == 0 && result == 1);
+        /* A shared address cannot bypass the length check or a C-string NUL. */
+        mu_check(MemeString_isEqual(AS_MMSTR_C(&view), (const char*)data, -1, &result) == 0 && result == (n == 0));
+        mu_check(MemeString_isEqual(AS_MMSTR_C(&view), (const char*)data, n + 1, &result) == 0 && result == 0);
+        /* Exercise every byte, including both sides of the 90% probe. */
+        for (j = 0; j < n; ++j) {
+            int a = -1, b = -1;
+            data[j] ^= 0x20;
+            if (MemeString_isEqualWithOther(AS_MMSTR_C(&s), AS_MMSTR_C(&view), &a) != 0 || a != 0 ||
+                MemeString_isEqual(AS_MMSTR_C(&s), (const char*)data, n, &b) != 0 || b != 0)
+                break;
+            data[j] ^= 0x20;
+        }
+        mmstrstk_uninit(&view);
+        mmstrstk_uninit(&s);
+        mu_assert_int_eq(n, j);
+    }
+}
+
+MU_TEST(test_string_equal_overlapping_views)
+{
+    mmbyte_t data[514];
+    mmstrstk_t a, b, shorter;
+    int result = -1;
+    memset(data, 'x', sizeof(data));
+    mu_check(MemeStringViewUnsafeStack_init(&a, sizeof(a), data, 513) == 0);
+    mu_check(MemeStringViewUnsafeStack_init(&b, sizeof(b), data + 1, 513) == 0);
+    mu_check(MemeStringViewUnsafeStack_init(&shorter, sizeof(shorter), data, 512) == 0);
+    mu_check(MemeString_isEqualWithOther(AS_MMSTR_C(&a), AS_MMSTR_C(&shorter), &result) == 0 && result == 0);
+    mu_check(MemeString_compare(AS_MMSTR_C(&a), AS_MMSTR_C(&shorter)) == 1);
+    mu_check(MemeString_compare(AS_MMSTR_C(&shorter), AS_MMSTR_C(&a)) == -1);
+    mu_check(MemeString_compareByUtf8bytes(AS_MMSTR_C(&a), data, 512) == 1);
+    mu_check(MemeString_compareByUtf8bytes(AS_MMSTR_C(&shorter), data, 513) == -1);
+    mu_check(MemeString_isEqualWithOther(AS_MMSTR_C(&a), AS_MMSTR_C(&b), &result) == 0 && result == 1);
+    data[513] = 'X';
+    mu_check(MemeString_isEqualWithOther(AS_MMSTR_C(&a), AS_MMSTR_C(&b), &result) == 0 && result == 0);
+    mu_check(MemeString_compare(AS_MMSTR_C(&a), AS_MMSTR_C(&b)) == 1);
+    mu_check(MemeString_compareByUtf8bytes(AS_MMSTR_C(&a), data + 1, 513) > 0);
+    mmstrstk_uninit(&shorter);
+    mmstrstk_uninit(&b);
+    mmstrstk_uninit(&a);
+}
+
+struct equal_user_source {
+    const char* data;
+    unsigned id, *reads;
+};
+
+static const char* equal_user_data(const void* obj)
+{
+    const struct equal_user_source* s = (const struct equal_user_source*)obj;
+    *s->reads = *s->reads * 10 + s->id;
+    return s->data;
+}
+
+static size_t equal_user_size(const void* obj)
+{
+    return strlen(((const struct equal_user_source*)obj)->data);
+}
+
+static void equal_user_release(void* obj)
+{
+    ((struct equal_user_source*)obj)->data = NULL;
+}
+
+MU_TEST(test_string_equal_user_callbacks)
+{
+    const char text[] = "same backing bytes for both user objects";
+    unsigned reads = 0;
+    struct equal_user_source left = { text, 1, &reads }, right = { text, 2, &reads };
+    mmstrstk_t a, b;
+    int result = -1;
+    mu_check(MemeStringStack_initTakeOverUserObject(&a, sizeof(a), &left,
+        equal_user_release, equal_user_data, equal_user_size) == 0);
+    mu_check(MemeStringStack_initTakeOverUserObject(&b, sizeof(b), &right,
+        equal_user_release, equal_user_data, equal_user_size) == 0);
+    reads = 0;
+    mu_check(MemeString_isEqualWithOther(AS_MMSTR_C(&a), AS_MMSTR_C(&b), NULL) == MGEC__INVAL);
+    mu_check(MemeString_isEqual(AS_MMSTR_C(&a), text, -1, NULL) == MGEC__INVAL);
+    mu_check(MemeString_isEqual(AS_MMSTR_C(&a), text, 2, &result) == 0 && result == 0);
+    mu_check(reads == 0);
+    mu_check(MemeString_isEqualWithOther(AS_MMSTR_C(&a), AS_MMSTR_C(&b), &result) == 0 && result == 1);
+    mu_check(reads == 12);
+    reads = 0;
+    mu_check(MemeString_isEqualWithOther(AS_MMSTR_C(&a), AS_MMSTR_C(&a), &result) == 0 && result == 1);
+    mu_check(reads == 11);
+    reads = 0;
+    mu_check(MemeString_compare(AS_MMSTR_C(&a), AS_MMSTR_C(&a)) == 0 && reads == 0);
+    mu_check(MemeString_compare(AS_MMSTR_C(&b), AS_MMSTR_C(&a)) == 0 && reads == 21);
+    reads = 0;
+    mu_check(MemeString_compareByUtf8bytes(AS_MMSTR_C(&a), (const mmbyte_t*)text, -1) == 0);
+    mu_check(reads == 1);
+    reads = 0;
+    mu_check(MemeString_isOnlyAscii(AS_MMSTR_C(&b), &result) == 0 && result == 1);
+    mu_check(reads == 2);
+    mmstrstk_uninit(&a);
+    mmstrstk_uninit(&b);
+    mu_check(left.data == NULL && right.data == NULL);
+}
+
 MU_TEST(test_string_is_equal_other)
 {
     mmstrstk_t a, b;
@@ -559,9 +705,13 @@ MU_TEST_SUITE(test_meme_string_basics)
     MU_RUN_TEST(test_string_is_only_ascii_boundary_bytes);
     MU_RUN_TEST(test_string_is_only_ascii_embedded_nul);
     MU_RUN_TEST(test_string_is_only_ascii_large_storage);
+    MU_RUN_TEST(test_string_ascii_view_boundaries);
     MU_RUN_TEST(test_string_front_back);
     MU_RUN_TEST(test_string_is_equal);
     MU_RUN_TEST(test_string_is_equal_other);
+    MU_RUN_TEST(test_string_equal_byte_ranges);
+    MU_RUN_TEST(test_string_equal_overlapping_views);
+    MU_RUN_TEST(test_string_equal_user_callbacks);
     MU_RUN_TEST(test_string_compare);
     MU_RUN_TEST(test_string_compare_by_utf8);
     MU_RUN_TEST(test_string_shared_storage_types);

@@ -398,9 +398,8 @@ MemeStringImpl_forcedData(MemeStringStack_t* _s);
  * functions keep their exact signature and forward to these, so the ABI and
  * the public behaviour are unchanged.
  *
- * The storage-layout helpers (MemeStringMedium_constData etc.) live in the
- * string_p__*.h headers, which include this one, so their bodies are
- * expanded inline here instead of being called.
+ * Byte-range consumers can request both fields in a single dispatch.
+ * Pointer-only callers pass a constant NULL to omit the length read.
  */
 MG_CAPI_INLINE MemeInteger_t MemeStringImpl_byteSize(MemeString_Const_t _s)
 {
@@ -420,13 +419,26 @@ MG_CAPI_INLINE MemeInteger_t MemeStringImpl_byteSize(MemeString_Const_t _s)
 	}
 }
 
-MG_CAPI_INLINE const MemeByte_t* MemeStringImpl_byteData(MemeString_Const_t _s)
+MG_CAPI_INLINE const MemeByte_t* MemeStringImpl_byteDataAndSize(
+	MemeString_Const_t _s, MemeInteger_t* _size)
 {
-	switch (MMSTR__GET_IMPLTYPE(_s)) {
-	case MemeString_ImplType_small:
+	const int type = MMSTR__GET_IMPLTYPE(_s);
+	if (type == MemeString_ImplType_small) {
+		if (_size) *_size = MMSTR__GET_SMALL_BUF_MAX_SIZE - _s->small_.capacity_;
 		return _s->small_.buffer_;
-	case MemeString_ImplType_medium:
-	{
+	}
+	if (type == MemeString_ImplType_large) {
+		if (_size) *_size = _s->large_.size_;
+		return _s->large_.ref_->real_ + _s->large_.offset_;
+	}
+	if (type == MemeString_ImplType_user) {
+		const char* p = _s->user_.ref_->data_fn_(_s->user_.ref_->user_data_);
+		if (_size) *_size = _s->user_.size_;
+		return p ? (const MemeByte_t*)(p + _s->user_.offset_)
+		         : MemeStringImpl_default();
+	}
+	if (type == MemeString_ImplType_medium) {
+		if (_size) *_size = _s->medium_.size_;
 		/* MemeStringMedium_constData: real_ + frontCapacity */
 #if INTPTR_MAX == INT32_MAX
 		return _s->medium_.real_;
@@ -434,21 +446,17 @@ MG_CAPI_INLINE const MemeByte_t* MemeStringImpl_byteData(MemeString_Const_t _s)
 		return _s->medium_.real_ + _s->medium_.front_capacity_;
 #endif
 	}
-	case MemeString_ImplType_large:
-		/* MemeStringLarge_constData: ref_->real_ + offset_ */
-		return _s->large_.ref_->real_ + _s->large_.offset_;
-	case MemeString_ImplType_view:
+	if (type == MemeString_ImplType_view) {
+		if (_size) *_size = _s->viewUnsafe_.size_;
 		return _s->viewUnsafe_.data_;
-	case MemeString_ImplType_user:
-	{
-		/* MemeStringUser_constData: data_fn_(user_data_) + offset_ */
-		const char* p = _s->user_.ref_->data_fn_(_s->user_.ref_->user_data_);
-		return p ? (const MemeByte_t*)(p + _s->user_.offset_)
-		         : MemeStringImpl_default();
 	}
-	default:
-		return MemeStringImpl_default();
-	}
+	if (_size) *_size = 0;
+	return MemeStringImpl_default();
+}
+
+MG_CAPI_INLINE const MemeByte_t* MemeStringImpl_byteData(MemeString_Const_t _s)
+{
+	return MemeStringImpl_byteDataAndSize(_s, NULL);
 }
 
 MEME_EXTERN_C_SCOPE_ENDED
